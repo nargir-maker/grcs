@@ -10,7 +10,7 @@ import { useAuth } from '@/app/lib/AuthContext';
 import { db } from '@/app/lib/firebase';
 import {
   collection, doc, getDocs, getDoc,
-  query, where, setDoc, serverTimestamp,
+  query, where,
 } from 'firebase/firestore';
 import { Link } from '@/i18n/navigation';
 import dynamic from 'next/dynamic';
@@ -514,58 +514,47 @@ export default function NewBrevetPage() {
 
     setSaving(true);
     try {
-      const year     = new Date(form.date).getFullYear();
-      const citySlug = (form.start || 'unknown').toLowerCase()
-        .replace(/\s+/g, '-').replace(/[^\w-]/g, '').slice(0, 20);
-      const docId    = `${year}_${citySlug}_${dist}_${form.organizerId}`;
-      const dateIso  = `${form.date}T${form.startTime}:00+02:00`;
-      const endDt    = endDatetime();
-      const durHHMM  = hoursToHHMM(parseFloat(form.durationHours) || 0);
-
-      await setDoc(doc(db, 'all_brevets', docId), {
-        info: {
-          title:            form.title.trim(),
-          date:             dateIso,
-          distance:         dist,
-          type:             form.type,
-          certification:    form.certification,
-          organizerId:      form.organizerId,
-          coOrganizerId:    form.coOrganizerId,
-          active:           form.active,
-          registrationOpen: form.registrationOpen,
-        },
-        route: {
-          start:        form.start,
-          startCoords:  form.startCoords,
-          finish:       form.finish,
-          finishCoords: form.finishCoords,
-          viaCities:    form.viaCities,
-          ascent:       parseInt(form.ascent)  || 0,
-          descent:      parseInt(form.descent) || 0,
-          wcs:          parseFloat(form.wcs)   || 0,
-          climbCount:   0,
-          climbSeverity: 0,
-          duration:     durHHMM,
-          gpxUrl:       form.gpxUrl,
-          mapUrl:       form.mapUrl,
-        },
-        extra: {
-          description:  form.description.trim(),
-          hasMedal:     form.hasMedal,
-          medalCost:    form.hasMedal ? (parseFloat(form.medalCost) || 0) : 0,
-          entryCost:    parseFloat(form.entryCost) || 0,
-          flecheData:   form.flecheData,
-          registration: form.externalRegistration?.trim() ?? '',
-          imageUrl:     '',
-          closeTimeIso: endDt?.toISOString() ?? '',
-          allowPreRide:     form.allowPreRide,
-          allowPostRide:    form.allowPostRide,
+      const res = await fetch('/api/organizer/brevet/create', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          title: form.title,
+          type: form.type,
+          distancePreset: form.distancePreset,
+          distanceCustom: form.distanceCustom,
+          certification: form.certification,
+          coOrganizerId: form.coOrganizerId,
+          date: form.date,
+          startTime: form.startTime,
+          durationHours: form.durationHours,
+          allowPreRide: form.allowPreRide,
+          allowPostRide: form.allowPostRide,
           allowCustomStart: form.allowCustomStart,
-        },
-        controls:  form.controls,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
+          active: form.active,
+          registrationOpen: form.registrationOpen,
+          externalRegistration: form.externalRegistration,
+          start: form.start,
+          startCoords: form.startCoords,
+          finish: form.finish,
+          finishCoords: form.finishCoords,
+          viaCities: form.viaCities,
+          ascent: form.ascent,
+          descent: form.descent,
+          wcs: form.wcs,
+          gpxUrl: form.gpxUrl,
+          mapUrl: form.mapUrl,
+          description: form.description,
+          hasMedal: form.hasMedal,
+          medalCost: form.medalCost,
+          entryCost: form.entryCost,
+          flecheData: form.flecheData,
+          controls: form.controls,
+        }),
       });
+      if (!res.ok) {
+        const json = await res.json().catch(() => ({}));
+        throw new Error(json.error ?? 'Save failed');
+      }
 
       router.push('/organizer/dashboard');
     } catch (e: any) {

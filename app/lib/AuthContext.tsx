@@ -1,6 +1,6 @@
 'use client';
 
-import { createContext, useContext, useEffect, useState } from 'react';
+import { createContext, useContext } from 'react';
 import { useSession, signIn, signOut } from 'next-auth/react';
 import { useLocale } from 'next-intl';
 import { routing } from '@/i18n/routing';
@@ -11,6 +11,9 @@ export interface OrganizerSession {
   clubNameGr: string;
   clubNameEn: string;
   clubFullNameGr: string;
+  accountId: string;
+  fullName: string;
+  phone: string;
   loginAt: string;
 }
 
@@ -21,7 +24,7 @@ interface AuthContextType {
   logout: () => Promise<void>;
   organizer: OrganizerSession | null;
   isOrganizer: boolean;
-  organizerLoaded: boolean;   // true once localStorage has been checked
+  organizerLoaded: boolean;   // true once the NextAuth session has settled
   logoutOrganizer: () => void;
 }
 
@@ -38,8 +41,6 @@ const AuthContext = createContext<AuthContextType>({
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const { data: session, status } = useSession();
-  const [organizer, setOrganizer]           = useState<OrganizerSession | null>(null);
-  const [organizerLoaded, setOrganizerLoaded] = useState(false);
   const locale = useLocale();
   const withLocale = (path: string) =>
     locale === routing.defaultLocale ? path : `/${locale}${path}`;
@@ -52,36 +53,35 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
      await signOut({ callbackUrl: withLocale('/') });
   };
 
-  useEffect(() => {
-    try {
-      const stored = localStorage.getItem('organizer_session');
-      if (stored) {
-        const parsed = JSON.parse(stored) as OrganizerSession;
-        if (parsed.role === 'organizer' && parsed.clubId) {
-          setOrganizer(parsed);
-        }
-      }
-    } catch {
-      localStorage.removeItem('organizer_session');
-    } finally {
-      setOrganizerLoaded(true);
-    }
-  }, []);
+  const sessionUser = session?.user as any;
+  const isOrganizer = !!sessionUser?.isOrganizer;
+
+  const organizer: OrganizerSession | null = isOrganizer ? {
+    role: 'organizer',
+    clubId: sessionUser.organizerClubId ?? '',
+    clubNameGr: sessionUser.clubNameGr ?? '',
+    clubNameEn: sessionUser.clubNameEn ?? '',
+    clubFullNameGr: sessionUser.clubFullNameGr ?? '',
+    accountId: sessionUser.organizerAccountId ?? '',
+    fullName: sessionUser.organizerFullName ?? '',
+    phone: sessionUser.organizerPhone ?? '',
+    loginAt: '',
+  } : null;
+
+  const organizerLoaded = status !== 'loading';
 
   const logoutOrganizer = () => {
-    localStorage.removeItem('organizer_session');
-    setOrganizer(null);
-    window.location.href = '/login';
+    signOut({ callbackUrl: '/login' });
   };
 
   return (
     <AuthContext.Provider value={{
-      user: session?.user ?? null,
+      user: isOrganizer ? null : (session?.user ?? null),
       loading: status === 'loading',
       signInWithGoogle,
       logout,
       organizer,
-      isOrganizer: organizer !== null,
+      isOrganizer,
       organizerLoaded,
       logoutOrganizer,
     }}>

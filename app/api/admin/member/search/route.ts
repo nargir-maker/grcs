@@ -1,21 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
 import { adminDb } from '@/app/lib/firebaseAdmin';
-
-async function isAdmin(email: string): Promise<boolean> {
-  if (!adminDb) return false;
-  const usersSnap = await adminDb
-    .collection('users')
-    .where('email', '==', email)
-    .limit(1)
-    .get();
-  if (usersSnap.empty) return false;
-  const linkedId = usersSnap.docs[0].data().linkedLegacyMemberId?.toString() ?? '';
-  if (!linkedId) return false;
-  const memberSnap = await adminDb.collection('members').doc(linkedId).get();
-  if (!memberSnap.exists) return false;
-  return (memberSnap.data()?.account_type?.toString() ?? '') === 'admin';
-}
+import { isAdmin } from '@/app/lib/adminAuth';
 
 export async function POST(req: NextRequest) {
   const session = await getServerSession();

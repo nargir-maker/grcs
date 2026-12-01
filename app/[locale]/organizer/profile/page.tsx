@@ -6,6 +6,7 @@
 import { useEffect, useState } from 'react';
 import { useRouter } from '@/i18n/navigation';
 import { useAuth } from '@/app/lib/AuthContext';
+import { useSession } from 'next-auth/react';
 import { db } from '@/app/lib/firebase';
 import { doc, getDoc } from 'firebase/firestore';
 import { Link } from '@/i18n/navigation';
@@ -67,6 +68,7 @@ function ReadOnlyField({ label, value }: { label: string; value: string | number
 // ── Page ──────────────────────────────────────────────────────────────────────
 export default function OrganizerProfilePage() {
   const { organizer, isOrganizer, organizerLoaded } = useAuth();
+  const { update: updateSession } = useSession();
   const router = useRouter();
 
   const [profile, setProfile]   = useState<ClubProfile | null>(null);
@@ -75,6 +77,23 @@ export default function OrganizerProfilePage() {
   const [saving, setSaving]     = useState(false);
   const [saved, setSaved]       = useState(false);
   const [saveError, setSaveError] = useState('');
+
+  // Account details (full name / phone)
+  const [accountForm, setAccountForm] = useState({ fullName: '', phone: '' });
+  const [accountSaving, setAccountSaving] = useState(false);
+  const [accountSaved, setAccountSaved] = useState(false);
+  const [accountError, setAccountError] = useState('');
+
+  // Password change
+  const [pwForm, setPwForm] = useState({ currentPassword: '', newPassword: '', confirmPassword: '' });
+  const [pwSaving, setPwSaving] = useState(false);
+  const [pwSaved, setPwSaved] = useState(false);
+  const [pwError, setPwError] = useState('');
+
+  useEffect(() => {
+    if (!organizer) return;
+    setAccountForm({ fullName: organizer.fullName ?? '', phone: organizer.phone ?? '' });
+  }, [organizer]);
 
   // Guard
   useEffect(() => {
@@ -135,6 +154,51 @@ export default function OrganizerProfilePage() {
     }
   }
 
+  async function handleSaveAccount() {
+    setAccountError(''); setAccountSaved(false); setAccountSaving(true);
+    try {
+      const res = await fetch('/api/organizer/update-personal-data', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(accountForm),
+      });
+      if (!res.ok) throw new Error(await res.text());
+      await updateSession({ organizerFullName: accountForm.fullName, organizerPhone: accountForm.phone });
+      setAccountSaved(true);
+      setTimeout(() => setAccountSaved(false), 3000);
+    } catch (e: any) {
+      setAccountError('Σφάλμα αποθήκευσης. Δοκίμασε ξανά.');
+    } finally {
+      setAccountSaving(false);
+    }
+  }
+
+  async function handleChangePassword() {
+    setPwError(''); setPwSaved(false);
+    if (!pwForm.currentPassword || !pwForm.newPassword) { setPwError('Συμπλήρωσε όλα τα πεδία.'); return; }
+    if (pwForm.newPassword.length < 8) { setPwError('Ο νέος κωδικός πρέπει να έχει τουλάχιστον 8 χαρακτήρες.'); return; }
+    if (pwForm.newPassword !== pwForm.confirmPassword) { setPwError('Οι κωδικοί δεν ταιριάζουν.'); return; }
+    setPwSaving(true);
+    try {
+      const res = await fetch('/api/organizer/change-password', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ currentPassword: pwForm.currentPassword, newPassword: pwForm.newPassword }),
+      });
+      if (!res.ok) {
+        const json = await res.json().catch(() => ({}));
+        throw new Error(json.error === 'Wrong current password' ? 'Λάθος τρέχων κωδικός.' : 'Σφάλμα αλλαγής κωδικού.');
+      }
+      setPwForm({ currentPassword: '', newPassword: '', confirmPassword: '' });
+      setPwSaved(true);
+      setTimeout(() => setPwSaved(false), 3000);
+    } catch (e: any) {
+      setPwError(e.message ?? 'Σφάλμα αλλαγής κωδικού.');
+    } finally {
+      setPwSaving(false);
+    }
+  }
+
   if (!organizerLoaded || loading) return (
     <div className="min-h-screen bg-[#0A1628] flex items-center justify-center">
       <div className="w-8 h-8 border-2 border-cyan-500 border-t-transparent rounded-full animate-spin" />
@@ -184,6 +248,75 @@ export default function OrganizerProfilePage() {
           <p className="text-white/25 text-xs mt-4">
             Τα παραπάνω στοιχεία διαχειρίζονται από τον διαχειριστή — δεν μπορούν να αλλαχτούν εδώ.
           </p>
+        </div>
+
+        {/* Account details — organiser's own personal data + password */}
+        <div className="bg-white/5 border border-white/10 rounded-2xl p-6 mb-5">
+          <h2 className="text-white font-bold text-base mb-4 pb-3 border-b border-white/10">
+            👤 Στοιχεία λογαριασμού
+          </h2>
+
+          <Field label="Ονοματεπώνυμο">
+            <input className={inp} value={accountForm.fullName}
+              onChange={e => setAccountForm(f => ({ ...f, fullName: e.target.value }))}
+              placeholder="Όνομα Επώνυμο" />
+          </Field>
+
+          <Field label="Τηλέφωνο">
+            <input type="tel" className={inp} value={accountForm.phone}
+              onChange={e => setAccountForm(f => ({ ...f, phone: e.target.value }))}
+              placeholder="+30 6xx xxx xxxx" />
+          </Field>
+
+          {accountError && (
+            <div className="bg-red-500/10 border border-red-500/30 rounded-xl px-4 py-3
+              text-red-400 text-sm mb-3">⚠️ {accountError}</div>
+          )}
+          {accountSaved && (
+            <div className="bg-green-500/10 border border-green-500/30 rounded-xl px-4 py-3
+              text-green-400 text-sm mb-3">✓ Αποθηκεύτηκε</div>
+          )}
+
+          <button type="button" onClick={handleSaveAccount} disabled={accountSaving}
+            className="bg-cyan-500 hover:bg-cyan-400 text-black font-bold
+              px-5 py-2.5 rounded-xl text-sm transition-all disabled:opacity-50">
+            {accountSaving ? 'Αποθήκευση...' : '✓ Αποθήκευση στοιχείων'}
+          </button>
+
+          <div className="border-t border-white/10 mt-6 pt-5">
+            <h3 className="text-white/80 font-semibold text-sm mb-4">Αλλαγή κωδικού</h3>
+
+            <Field label="Τρέχων κωδικός">
+              <input type="password" className={inp} value={pwForm.currentPassword}
+                autoComplete="current-password"
+                onChange={e => setPwForm(f => ({ ...f, currentPassword: e.target.value }))} />
+            </Field>
+            <Field label="Νέος κωδικός">
+              <input type="password" className={inp} value={pwForm.newPassword}
+                autoComplete="new-password"
+                onChange={e => setPwForm(f => ({ ...f, newPassword: e.target.value }))} />
+            </Field>
+            <Field label="Επιβεβαίωση νέου κωδικού">
+              <input type="password" className={inp} value={pwForm.confirmPassword}
+                autoComplete="new-password"
+                onChange={e => setPwForm(f => ({ ...f, confirmPassword: e.target.value }))} />
+            </Field>
+
+            {pwError && (
+              <div className="bg-red-500/10 border border-red-500/30 rounded-xl px-4 py-3
+                text-red-400 text-sm mb-3">⚠️ {pwError}</div>
+            )}
+            {pwSaved && (
+              <div className="bg-green-500/10 border border-green-500/30 rounded-xl px-4 py-3
+                text-green-400 text-sm mb-3">✓ Ο κωδικός άλλαξε</div>
+            )}
+
+            <button type="button" onClick={handleChangePassword} disabled={pwSaving}
+              className="bg-white/10 hover:bg-white/20 border border-white/15 text-white font-bold
+                px-5 py-2.5 rounded-xl text-sm transition-all disabled:opacity-50">
+              {pwSaving ? 'Αλλαγή...' : 'Αλλαγή κωδικού'}
+            </button>
+          </div>
         </div>
 
         {/* Editable fields */}

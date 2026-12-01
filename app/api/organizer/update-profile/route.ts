@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { getServerSession } from 'next-auth';
 import { adminDb } from '@/app/lib/firebaseAdmin';
+import { isAdmin } from '@/app/lib/adminAuth';
 
 // Allowed fields the organiser can update on their clubs document
 const ALLOWED_FIELDS = [
@@ -12,11 +14,22 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Server not configured' }, { status: 503 });
   }
 
+  const session = await getServerSession();
+  if (!session?.user?.email) {
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  }
+
   const body = await req.json();
   const { clubId, ...fields } = body;
 
   if (!clubId || typeof clubId !== 'string') {
     return NextResponse.json({ error: 'Missing clubId' }, { status: 400 });
+  }
+
+  const sessionUser = session.user as any;
+  const isOrganizerForClub = !!sessionUser.isOrganizer && sessionUser.organizerClubId === clubId;
+  if (!isOrganizerForClub && !(await isAdmin(session.user.email))) {
+    return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
   }
 
   // Only write allowed fields

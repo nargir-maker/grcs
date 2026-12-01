@@ -4,7 +4,7 @@ import { useState, useEffect } from 'react';
 import { signIn } from 'next-auth/react';
 import { collection, getDocs } from 'firebase/firestore';
 import { db } from '@/app/lib/firebase';
-import { useRouter } from '@/i18n/navigation';
+import { useRouter, Link } from '@/i18n/navigation';
 import { useAuth } from '@/app/lib/AuthContext';
 import { useLocale, useTranslations } from 'next-intl';
 import { routing } from '@/i18n/routing';
@@ -34,12 +34,10 @@ type Mode = 'choose' | 'cyclist' | 'organizer';
 export default function LoginPage() {
   const t = useTranslations('login');
   const [mode, setMode] = useState<Mode>('choose');
-  const [clubs, setClubs] = useState<Club[]>([]);
-  const [selectedClubId, setSelectedClubId] = useState('');
+  const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
-  const [clubsLoading, setClubsLoading] = useState(false);
   const [allClubs, setAllClubs] = useState<Club[]>([]);
 
   // ── Fetch all clubs for logo scroller on mount ─────────────────────────
@@ -58,34 +56,6 @@ export default function LoginPage() {
       })
       .catch(() => {});
   }, []);
-
-  // ── Load clubs when organizer mode selected ────────────────────────────
-  useEffect(() => {
-    if (mode !== 'organizer') return;
-      // Pre-select first club from allClubs immediately — no waiting
-  if (allClubs.length > 0 && !selectedClubId) {
-    setSelectedClubId(allClubs[0].id);
-  }
-    setClubsLoading(true);
-    getDocs(collection(db, 'clubs'))
-      .then((snap) => {
-        const data: Club[] = snap.docs
-          .filter((doc) => (doc.data().last_brevet_year ?? 0) >= 2024)
-          .map((doc) => ({
-            id: doc.id,
-            shortNameGr: doc.data().CLUB_NAME_SHORT_GR ?? '',
-            shortNameEn: doc.data().ACP_CLUB_NAME_EN ?? '',
-            fullNameGr: doc.data().CLUB_NAME_FULL_GR ?? '',
-          }));
-        setClubs(data);
-        if (data.length > 0) setSelectedClubId(data[0].id);
-      })
-      .catch((err) => {
-        console.error('clubs fetch error:', err);
-        setError(t('clubsFetchError'));
-      })
-      .finally(() => setClubsLoading(false));
-  }, [mode]);
 
   const { user, isOrganizer } = useAuth();
   const router = useRouter();
@@ -108,19 +78,23 @@ export default function LoginPage() {
   const handleOrganizerLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
-    if (!selectedClubId) { setError(t('selectClubError')); return; }
+    if (!email.trim()) { setError(t('enterEmailError')); return; }
     if (!password.trim()) { setError(t('enterPasswordError')); return; }
-    if (password.trim() !== selectedClubId) { setError(t('wrongPasswordError')); return; }
     setLoading(true);
-    const selectedClub = clubs.find((c) => c.id === selectedClubId)!;
-    localStorage.setItem('organizer_session', JSON.stringify({
-      role: 'organizer',
-      clubId: selectedClubId,
-      clubNameGr: selectedClub.shortNameGr,
-      clubNameEn: selectedClub.shortNameEn,
-      clubFullNameGr: selectedClub.fullNameGr,
-      loginAt: new Date().toISOString(),
-    }));
+    const result = await signIn('organizer-credentials', {
+      email: email.trim().toLowerCase(),
+      password,
+      redirect: false,
+    });
+    setLoading(false);
+    if (result?.error) {
+      setError(
+        result.error === 'PENDING_APPROVAL' ? t('errorPendingApproval')
+        : result.error === 'REJECTED' ? t('errorRejected')
+        : t('errorInvalidCredentials')
+      );
+      return;
+    }
     window.location.href = '/organizer/dashboard';
   };
 
@@ -128,7 +102,7 @@ export default function LoginPage() {
     setMode('choose');
     setError('');
     setPassword('');
-    setSelectedClubId('');
+    setEmail('');
   };
 
   return (
@@ -266,18 +240,7 @@ export default function LoginPage() {
                 </button>
 <div className="text-center mb-6">
                   <div className="flex justify-center mb-3">
-{selectedClubId && allClubs.length > 0 ? (
-  <img
-    src={`/logos/${selectedClubId}.png`}
-    alt={allClubs.find(c => c.id === selectedClubId)?.shortNameGr ?? ''}
-    className="h-40 w-40 object-contain drop-shadow-lg"
-    onError={(e) => {
-       (e.target as HTMLImageElement).src = '/logos/000000.png';
-    }}
-  />
-) : (
-  <div className="text-4xl">🏁</div>
-)}
+                    <div className="text-4xl">🏁</div>
                   </div>
                   <h2 className="text-white font-semibold text-lg">{t('organizerLoginTitle')}</h2>
                   <p className="text-purple-200 text-sm mt-1">{t('organizerLoginSubtitle')}</p>
@@ -285,30 +248,19 @@ export default function LoginPage() {
                 <form onSubmit={handleOrganizerLogin} className="flex flex-col gap-4">
                   <div>
                     <label className="text-purple-200 text-xs font-semibold uppercase tracking-wider mb-1.5 block">
-                      {t('clubLabel')}
+                      {t('emailLabel')}
                     </label>
-                    {clubsLoading ? (
-                      <div className="flex items-center gap-2 py-3 text-purple-300 text-sm">
-                        <div className="w-4 h-4 border-2 border-purple-400 border-t-transparent rounded-full animate-spin" />
-                        {t('loadingClubs')}
-                      </div>
-                    ) : (
-                      <select
-                        value={selectedClubId}
-                        onChange={(e) => { setSelectedClubId(e.target.value); setError(''); }}
-                        className="w-full bg-white/10 border border-purple-400/40
-                          text-white rounded-xl px-4 py-3 text-sm
-                          focus:outline-none focus:border-purple-400
-                          focus:ring-1 focus:ring-purple-400/50
-                          [&>option]:bg-slate-800 [&>option]:text-white"
-                      >
-                        {clubs.map((club) => (
-                          <option key={club.id} value={club.id}>
-                            {club.shortNameGr}{club.shortNameEn ? ` · ${club.shortNameEn}` : ''}
-                          </option>
-                        ))}
-                      </select>
-                    )}
+                    <input
+                      type="email"
+                      value={email}
+                      onChange={(e) => { setEmail(e.target.value); setError(''); }}
+                      placeholder="organizer@example.com"
+                      autoComplete="username"
+                      className="w-full bg-white/10 border border-purple-400/40
+                        text-white placeholder-purple-300/50 rounded-xl px-4 py-3
+                        text-sm focus:outline-none focus:border-purple-400
+                        focus:ring-1 focus:ring-purple-400/50"
+                    />
                   </div>
                   <div>
                     <label className="text-purple-200 text-xs font-semibold uppercase tracking-wider mb-1.5 block">
@@ -334,7 +286,7 @@ export default function LoginPage() {
                   )}
                   <button
                     type="submit"
-                    disabled={loading || clubsLoading || !selectedClubId}
+                    disabled={loading}
                     className="w-full py-3.5 bg-purple-600 hover:bg-purple-500
                       text-white font-semibold rounded-xl shadow-lg
                       transition-all duration-200 disabled:opacity-50
@@ -349,7 +301,10 @@ export default function LoginPage() {
                   </button>
                 </form>
                 <p className="text-purple-300/50 text-xs text-center mt-4">
-                  {t('tempPasswordHint')}
+                  {t('registerPrompt')}{' '}
+                  <Link href="/organizer/register" className="text-purple-300 hover:text-white underline">
+                    {t('registerLink')}
+                  </Link>
                 </p>
               </div>
             )}
