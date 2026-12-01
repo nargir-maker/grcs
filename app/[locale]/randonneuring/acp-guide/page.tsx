@@ -3,7 +3,6 @@ import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { Link } from '@/i18n/navigation';
 import { adminDb } from '@/app/lib/firebaseAdmin';
 import UsefulButton from '@/app/components/UsefulButton';
-import PageViews from '@/app/components/PageViews';
 
 export async function generateMetadata({ params }: { params: Promise<{ locale: string }> }): Promise<Metadata> {
   const { locale } = await params;
@@ -160,7 +159,6 @@ export default async function AcpGuidePage({ params }: { params: Promise<{ local
         </div>
 
         <UsefulButton page="acp-guide" />
-        <PageViews page="acp-guide" />
 
       </div>
     </div>

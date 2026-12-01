@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from 'react';
 import { usePageEnabled, ComingSoon } from '@/app/lib/usePageEnabled';
-import PageViews from '@/app/components/PageViews';
+import { useAuth } from '@/app/lib/AuthContext';
+import { useRouter } from '@/i18n/navigation';
 import { useTranslations, useLocale } from 'next-intl';
 import {
   BarChart, Bar, AreaChart, Area,
@@ -124,6 +125,9 @@ function ChartTooltip({ active, payload, label }: any) {
 
 export default function CommunityPage() {
   const enabled = usePageEnabled('community');
+  const { user, organizer, loading: authLoading } = useAuth();
+  const isAuthed = !!user || !!organizer;
+  const router = useRouter();
   const t = useTranslations('community');
   const tb = useTranslations('brevets');
   const locale = useLocale();
@@ -137,12 +141,22 @@ export default function CommunityPage() {
   const [evtSort, setEvtSort] = useState<'count' | 'pct'>('count');
 
   useEffect(() => {
+    if (!authLoading && !isAuthed) router.replace('/login');
+  }, [authLoading, isAuthed, router]);
+
+  useEffect(() => {
     fetch('/api/community')
       .then(r => r.json())
       .then(d => { setData(d); setLoading(false); })
       .catch(() => { setError(t('loadError')); setLoading(false); });
   }, []);
 
+  if (authLoading) return (
+    <div className="min-h-screen bg-[#0A1628] flex items-center justify-center">
+      <div className="w-8 h-8 border-2 border-cyan-500 border-t-transparent rounded-full animate-spin" />
+    </div>
+  );
+  if (!isAuthed) return null;
   if (enabled === false) return <ComingSoon label={t('comingSoonLabel')} />;
 
   if (loading) {
@@ -421,7 +435,6 @@ export default function CommunityPage() {
           </div>
         </Card>
 
-        <PageViews page="community" />
       </div>
     </main>
   );

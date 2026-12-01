@@ -5,7 +5,6 @@ import { collection, getDocs } from 'firebase/firestore';
 import { db } from '@/app/lib/firebase';
 import { getPublicMembers } from '@/app/lib/publicMembersCache';
 import { usePageEnabled, ComingSoon } from '@/app/lib/usePageEnabled';
-import PageViews from '@/app/components/PageViews';
 import { useTranslations } from 'next-intl';
 
 const ALL_YEARS = '__all__';
@@ -455,7 +454,6 @@ export default function HistoryPage() {
           </div>
         )}
 
-        <PageViews page="brevet-history" />
       </div>
     </div>
   );

@@ -2,7 +2,8 @@
 
 import { useEffect, useState, useMemo } from 'react';
 import { usePageEnabled, ComingSoon } from '@/app/lib/usePageEnabled';
-import PageViews from '@/app/components/PageViews';
+import { useAuth } from '@/app/lib/AuthContext';
+import { useRouter } from '@/i18n/navigation';
 import { useTranslations } from 'next-intl';
 
 // ── Types ────────────────────────────────────────────────────────────────────
@@ -230,6 +231,9 @@ function HarChallenge({ yearData, year }: { yearData: YearClubRankings; year: st
 
 export default function PantheonPage() {
   const enabled = usePageEnabled('pantheon');
+  const { user, organizer, loading: authLoading } = useAuth();
+  const isAuthed = !!user || !!organizer;
+  const router = useRouter();
   const t = useTranslations('pantheon');
   const [data, setData]       = useState<PantheonData | null>(null);
   const [loading, setLoading] = useState(true);
@@ -241,6 +245,10 @@ export default function PantheonPage() {
   const [year, setYear]       = useState<string | null>(null);
   const [yearData, setYearData]       = useState<YearData | null>(null);
   const [yearLoading, setYearLoading] = useState(false);
+
+  useEffect(() => {
+    if (!authLoading && !isAuthed) router.replace('/login');
+  }, [authLoading, isAuthed, router]);
 
   useEffect(() => {
     fetch('/api/pantheon')
@@ -299,6 +307,12 @@ export default function PantheonPage() {
     return list.filter(m => !q || m.name.toLowerCase().includes(q));
   }, [data, search, milThreshold]);
 
+  if (authLoading) return (
+    <div className="min-h-screen bg-[#0A1628] flex items-center justify-center">
+      <div className="w-8 h-8 border-2 border-cyan-500 border-t-transparent rounded-full animate-spin" />
+    </div>
+  );
+  if (!isAuthed) return null;
   if (enabled === false) return <ComingSoon label={t('comingSoonLabel')} />;
 
   if (loading) {
@@ -523,7 +537,6 @@ export default function PantheonPage() {
 
         </div>
 
-        <PageViews page="pantheon" />
       </div>
     </main>
   );

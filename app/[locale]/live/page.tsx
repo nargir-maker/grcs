@@ -10,7 +10,6 @@ import { useLocale, useTranslations } from 'next-intl';
 import { ref, onValue, off, get } from 'firebase/database';
 import { collection, getDocs, query, where, doc, getDoc } from 'firebase/firestore';
 import { db, rtdb } from '@/app/lib/firebase';
-import PageViews from '@/app/components/PageViews';
 
 interface LiveBrevet {
   id: string;
@@ -374,7 +373,6 @@ export default function LivePage() {
           </>
         )}
 
-        <PageViews page="live" />
       </div>
     </div>
   );

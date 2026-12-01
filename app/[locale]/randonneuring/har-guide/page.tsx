@@ -2,7 +2,6 @@ import type { Metadata } from 'next';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { Link } from '@/i18n/navigation';
 import UsefulButton from '@/app/components/UsefulButton';
-import PageViews from '@/app/components/PageViews';
 
 export async function generateMetadata({ params }: { params: Promise<{ locale: string }> }): Promise<Metadata> {
   const { locale } = await params;
@@ -207,7 +206,6 @@ export default async function HarGuidePage({ params }: { params: Promise<{ local
         </div>
 
         <UsefulButton page="har-guide" />
-        <PageViews page="har-guide" />
 
       </div>
     </div>

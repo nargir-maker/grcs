@@ -13,7 +13,6 @@ import {
 } from 'firebase/firestore';
 import { db } from '@/app/lib/firebase';
 import { usePageEnabled, ComingSoon } from '@/app/lib/usePageEnabled';
-import PageViews from '@/app/components/PageViews';
 import { useTranslations } from 'next-intl';
 
 const PAGE_SIZE = 12;
@@ -431,7 +430,6 @@ export default function MembersPage() {
           </>
         )}
 
-        <PageViews page="members" />
       </div>
     </div>
   );

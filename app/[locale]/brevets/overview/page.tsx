@@ -11,7 +11,6 @@ import { db } from '@/app/lib/firebase';
 import { collection, getDocs, query, where, documentId } from 'firebase/firestore';
 import { usePageEnabled, ComingSoon } from '@/app/lib/usePageEnabled';
 import { TILE_STYLES, DEFAULT_STYLE, TileSwitcher } from '@/app/components/BrevetMap';
-import PageViews from '@/app/components/PageViews';
 import { getPublicMembers, type RawMemberDoc } from '@/app/lib/publicMembersCache';
 import { normalizeGpxUrl } from '@/app/lib/gpxDates';
 
@@ -751,7 +750,6 @@ export default function BrevetsOverviewPage() {
           ))}
         </div>
 
-        <PageViews page="brevets-overview" />
       </div>
     </div>
   );

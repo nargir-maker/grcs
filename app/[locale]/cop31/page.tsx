@@ -1,7 +1,6 @@
 import type { Metadata } from 'next';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import Cop31StatusPill from '@/app/components/Cop31StatusPill';
-import PageViews from '@/app/components/PageViews';
 
 export async function generateMetadata({
   params,
@@ -293,7 +292,6 @@ export default async function Cop31Page({
           </p>
         </div>
 
-        <PageViews page="cop31" />
       </div>
     </div>
   );

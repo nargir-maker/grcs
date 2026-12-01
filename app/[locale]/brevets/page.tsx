@@ -5,7 +5,6 @@ import { db } from '@/app/lib/firebase';
 import { collection, getDocs } from 'firebase/firestore';
 import { usePageEnabled, ComingSoon } from '@/app/lib/usePageEnabled';
 import BrevetCard from '@/app/components/BrevetCard';
-import PageViews from '@/app/components/PageViews';
 import { useInterestedBrevets } from '@/app/lib/useInterestedBrevets';
 import { normalizeGpxUrl } from '@/app/lib/gpxDates';
 import { Link } from '@/i18n/navigation';
@@ -642,7 +641,6 @@ export default function BrevetsPage() {
           </p>
         )}
 
-        <PageViews page="brevets" />
       </div>
     </div>
   );

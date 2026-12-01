@@ -3,9 +3,10 @@
 import { useEffect, useState } from 'react';
 import dynamic from 'next/dynamic';
 import { useLocale, useTranslations } from 'next-intl';
+import { useAuth } from '@/app/lib/AuthContext';
+import { useRouter } from '@/i18n/navigation';
 import type { BubbleItem } from '@/app/components/BubbleChart';
 import BrevetSpotlightCarousel from '@/app/components/BrevetSpotlightCarousel';
-import PageViews from '@/app/components/PageViews';
 
 const BubbleChart = dynamic(() => import('@/app/components/BubbleChart'), { ssr: false });
 
@@ -65,6 +66,13 @@ export default function BrevetUniversePage() {
   const [loading, setLoading]   = useState(true);
   const [error, setError]       = useState(false);
   const [distFilter, setDistFilter] = useState<DistFilter>(0);
+  const { user, organizer, loading: authLoading } = useAuth();
+  const isAuthed = !!user || !!organizer;
+  const router = useRouter();
+
+  useEffect(() => {
+    if (!authLoading && !isAuthed) router.replace('/login');
+  }, [authLoading, isAuthed, router]);
 
   useEffect(() => {
     fetch('/api/brevet-universe')
@@ -89,6 +97,13 @@ export default function BrevetUniversePage() {
   const yearRange = data?.ranking.length
     ? `${Math.min(...data.ranking.map(r => parseInt(r.firstYear || '9999')))} – ${Math.max(...data.ranking.map(r => parseInt(r.lastYear || '0')))}`
     : '—';
+
+  if (authLoading) return (
+    <div className="min-h-screen bg-[#0A1628] flex items-center justify-center">
+      <div className="w-8 h-8 border-2 border-cyan-500 border-t-transparent rounded-full animate-spin" />
+    </div>
+  );
+  if (!isAuthed) return null;
 
   return (
     <div className="min-h-screen bg-[#0A1628] px-4 py-12">
@@ -226,7 +241,6 @@ export default function BrevetUniversePage() {
           </div>
         )}
 
-        <PageViews page="brevet-universe" />
       </div>
     </div>
   );

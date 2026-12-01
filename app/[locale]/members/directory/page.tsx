@@ -10,7 +10,6 @@ import { useEffect, useState, useRef } from 'react';
 import { useSession } from 'next-auth/react';
 import { useRouter } from '@/i18n/navigation';
 import { usePageEnabled, ComingSoon } from '@/app/lib/usePageEnabled';
-import PageViews from '@/app/components/PageViews';
 import { useTranslations } from 'next-intl';
 
 const PAGE_SIZES = [20, 50, 100] as const;
@@ -328,7 +327,6 @@ export default function MemberDirectoryPage() {
           </>
         )}
 
-        <PageViews page="memberDirectory" />
       </div>
     </div>
   );

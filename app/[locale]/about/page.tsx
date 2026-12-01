@@ -1,7 +1,6 @@
 import type { Metadata } from 'next';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import VideoOrImage from '@/app/components/VideoOrImage';
-import PageViews from '@/app/components/PageViews';
 
 export async function generateMetadata({
   params,
@@ -275,7 +274,6 @@ export default async function AboutPage({
           </p>
         </div>
 
-        <PageViews page="about" />
       </div>
     </div>
   );

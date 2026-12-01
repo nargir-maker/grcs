@@ -3,7 +3,6 @@
 import { useEffect, useState } from 'react';
 import { db } from '@/app/lib/firebase';
 import { collection, getDocs, query, where } from 'firebase/firestore';
-import PageViews from '@/app/components/PageViews';
 import { Link } from '@/i18n/navigation';
 import { useTranslations, useLocale } from 'next-intl';
 
@@ -420,7 +419,6 @@ export default function Home() {
         </div>
       </section>
 
-      <PageViews page="home" />
     </div>
   );
 }
