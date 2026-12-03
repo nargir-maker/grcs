@@ -43,6 +43,17 @@ const DIFF_EMOJI: Record<string, string> = {
   'ΘΡΥΛΙΚΟ':      '☠️',
 };
 
+// Same control-time bands as the brevet detail page's getTimeLimitHours —
+// used here only to detect whether a brevet is currently in progress.
+function getTimeLimitHours(distance: number): number {
+  if (distance >= 1000) return 75;
+  if (distance >= 600)  return 40;
+  if (distance >= 400)  return 27;
+  if (distance === 360) return 24;
+  if (distance >= 300)  return 20;
+  return 13.5;
+}
+
 export default function BrevetCard({ b, hasCoOrg, isFavorite, onToggleFavorite }: BrevetCardProps) {
   const hasImage = b.imageUrl && b.imageUrl.length > 0;
   const emoji    = DIFF_EMOJI[b.difficultyLabel] ?? '⚪';
@@ -57,6 +68,11 @@ export default function BrevetCard({ b, hasCoOrg, isFavorite, onToggleFavorite }
     ? dateObj.toLocaleTimeString('el-GR', { hour: '2-digit', minute: '2-digit' })
     : null;
   const isNight = !!dateObj && !isNaN(dateObj.getTime()) && isNightStart(dateObj);
+
+  const startMs = dateObj && !isNaN(dateObj.getTime()) ? dateObj.getTime() : null;
+  const isLive  = startMs !== null
+    && Date.now() >= startMs
+    && Date.now() <= startMs + getTimeLimitHours(b.distance) * 3600000;
 
   return (
     <a
@@ -92,6 +108,21 @@ export default function BrevetCard({ b, hasCoOrg, isFavorite, onToggleFavorite }
           backgroundColor: hasImage ? undefined : 'rgba(255,255,255,0.04)',
         }}
       >
+        {/* "Live now" badge — brevet currently within its control-time window */}
+        {isLive && (
+          <div
+            className="absolute top-3 right-3 z-20 flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold text-white tracking-wide"
+            style={{
+              background: 'rgba(220,38,38,0.88)',
+              boxShadow: '0 0 12px rgba(220,38,38,0.65)',
+              backdropFilter: 'blur(4px)',
+            }}
+          >
+            <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />
+            ΣΕ ΕΞΕΛΙΞΗ
+          </div>
+        )}
+
         {/* No-photo fallback: GPX route trace as a decorative background */}
         {!hasImage && b.gpxUrl && <RouteTraceBanner gpxUrl={b.gpxUrl} />}
 
