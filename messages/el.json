@@ -362,6 +362,7 @@
   },
   "community": {
     "comingSoonLabel": "Κοινότητα & Τάσεις",
+    "clubAll": "Όλοι",
     "loadError": "Σφάλμα φόρτωσης δεδομένων.",
     "loadingStats": "Φόρτωση στατιστικών...",
     "noDataFound": "Δεν βρέθηκαν δεδομένα.",

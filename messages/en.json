@@ -362,6 +362,7 @@
   },
   "community": {
     "comingSoonLabel": "Community & Trends",
+    "clubAll": "All",
     "loadError": "Error loading data.",
     "loadingStats": "Loading statistics...",
     "noDataFound": "No data found.",

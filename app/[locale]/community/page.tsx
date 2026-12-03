@@ -17,6 +17,15 @@ interface EventEntry {
   women: number; men: number; total: number;
 }
 
+interface ClubCommunity {
+  byDistance: Record<string, { women: number; men: number }>;
+  topByCount: EventEntry[]; topByPct: EventEntry[];
+  menTopByCount: EventEntry[]; menTopByPct: EventEntry[];
+  womenSR: number; menSR: number;
+  womenWithSR: Array<{ name: string; srCount: number }>;
+  menWithSR:   Array<{ name: string; srCount: number }>;
+}
+
 interface CommunityData {
   totalWomen: number; totalMen: number; womenPct: number;
   byDistance: Record<string, { women: number; men: number }>;
@@ -37,7 +46,10 @@ interface CommunityData {
   streakBuckets: Record<string, number>;
   globalMaxStreak: number; globalMaxStreakName: string;
   milestoneCounts: Record<string, number>;
+  byClub: { ACP: ClubCommunity; HAR: ClubCommunity };
 }
+
+type ClubId = 'ALL' | 'ACP' | 'HAR';
 
 // ── Small Components ─────────────────────────────────────────────────────────
 
@@ -139,6 +151,7 @@ export default function CommunityPage() {
   const [srGender, setSrGender] = useState<'F' | 'M'>('F');
   const [evtGender, setEvtGender] = useState<'F' | 'M'>('F');
   const [evtSort, setEvtSort] = useState<'count' | 'pct'>('count');
+  const [club, setClub] = useState<ClubId>('ALL');
 
   useEffect(() => {
     if (!authLoading && !isAuthed) router.replace('/login');
@@ -179,6 +192,16 @@ export default function CommunityPage() {
   }
 
   const total = data.totalWomen + data.totalMen;
+
+  // Club-scoped view — distance split, SR and top-events sections only
+  // (demographics/seasonality/streaks/milestones stay all-club, same scope
+  // Pantheon uses for its own busiestYear/streakHolder chips).
+  const clubView: ClubCommunity = club === 'ALL'
+    ? { byDistance: data.byDistance, topByCount: data.topByCount, topByPct: data.topByPct,
+        menTopByCount: data.menTopByCount, menTopByPct: data.menTopByPct,
+        womenSR: data.womenSR, menSR: data.menSR, womenWithSR: data.womenWithSR, menWithSR: data.menWithSR }
+    : data.byClub[club];
+
   const chartTotal = t('chartTotal');
   const chartWomen = t('women');
   const chartNewMen = t('chartNewMen');
@@ -202,8 +225,8 @@ export default function CommunityPage() {
 
   // Top events by selected gender + sort
   const topEvents = evtGender === 'F'
-    ? (evtSort === 'count' ? data.topByCount : data.topByPct)
-    : (evtSort === 'count' ? data.menTopByCount : data.menTopByPct);
+    ? (evtSort === 'count' ? clubView.topByCount : clubView.topByPct)
+    : (evtSort === 'count' ? clubView.menTopByCount : clubView.menTopByPct);
 
   // Streak distribution
   const streakEntries = Object.entries(data.streakBuckets)
@@ -231,11 +254,23 @@ export default function CommunityPage() {
           </div>
         </Card>
 
+        {/* ── Club filter ──────────────────────────────────────────── */}
+        <div className="flex gap-2">
+          {(['ALL', 'ACP', 'HAR'] as const).map(c => (
+            <button key={c} onClick={() => setClub(c)}
+              className={`flex-1 px-3 py-2 rounded-full text-xs font-bold transition-all ${
+                club === c ? 'bg-white text-[#0A1628]' : 'text-white/40 hover:text-white/60 border border-white/10'
+              }`}>
+              {c === 'ALL' ? t('clubAll') : c === 'ACP' ? 'ΛΕ.ΠΟ.Τ.Ε.' : 'H.A.R.'}
+            </button>
+          ))}
+        </div>
+
         {/* ── Distance distribution ─────────────────────────────────── */}
         <Card>
           <SectionTitle>{t('distanceDistTitle')}</SectionTitle>
           <div className="space-y-3">
-            {Object.entries(data.byDistance)
+            {Object.entries(clubView.byDistance)
               .sort((a, b) => parseInt(a[0]) - parseInt(b[0]))
               .map(([dist, { women, men }]) => {
                 const tot = women + men;
@@ -316,11 +351,11 @@ export default function CommunityPage() {
           <SectionTitle>Super Randonneurs</SectionTitle>
           <div className="flex gap-2 mb-4">
             <div className="flex-1 rounded-xl p-3 text-center border border-pink-500/30 bg-pink-500/10">
-              <div className="text-pink-400 font-bold text-2xl">{data.womenSR}</div>
+              <div className="text-pink-400 font-bold text-2xl">{clubView.womenSR}</div>
               <div className="text-white/40 text-xs mt-0.5">{t('womenSrLabel')}</div>
             </div>
             <div className="flex-1 rounded-xl p-3 text-center border border-blue-500/30 bg-blue-500/10">
-              <div className="text-blue-400 font-bold text-2xl">{data.menSR}</div>
+              <div className="text-blue-400 font-bold text-2xl">{clubView.menSR}</div>
               <div className="text-white/40 text-xs mt-0.5">{t('menSrLabel')}</div>
             </div>
           </div>
@@ -335,7 +370,7 @@ export default function CommunityPage() {
             </button>
           </div>
           <div className="flex flex-wrap gap-2 max-h-40 overflow-y-auto pr-1">
-            {(srGender === 'F' ? data.womenWithSR : data.menWithSR).map((r, i) => (
+            {(srGender === 'F' ? clubView.womenWithSR : clubView.menWithSR).map((r, i) => (
               <div key={i}
                 className="flex items-center gap-1.5 rounded-full px-3 py-1 border text-xs"
                 style={{
