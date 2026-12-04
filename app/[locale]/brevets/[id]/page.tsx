@@ -131,12 +131,45 @@ function extractYoutubeId(url: string): string | null {
   return m ? m[1] : null;
 }
 
+declare global {
+  interface Window {
+    YT: any;
+    onYouTubeIframeAPIReady?: () => void;
+  }
+}
+
+// iloveGPX route flythroughs fly by too fast — half speed matches the
+// Flutter app's BrevetHeroVideo (`_kRate`).
+const YOUTUBE_PLAYBACK_RATE = 0.5;
+
+let ytApiPromise: Promise<void> | null = null;
+function loadYoutubeApi(): Promise<void> {
+  if (typeof window === 'undefined') return Promise.resolve();
+  if (window.YT?.Player) return Promise.resolve();
+  if (ytApiPromise) return ytApiPromise;
+  ytApiPromise = new Promise((resolve) => {
+    const prevReady = window.onYouTubeIframeAPIReady;
+    window.onYouTubeIframeAPIReady = () => {
+      prevReady?.();
+      resolve();
+    };
+    const script = document.createElement('script');
+    script.src = 'https://www.youtube.com/iframe_api';
+    document.head.appendChild(script);
+  });
+  return ytApiPromise;
+}
+
 // Contain-fits the video at its native 16:9 ratio inside whatever box the hero
 // gives it — never cropping — so YouTube's own player never has to draw its
 // own black letterbox bars. Any leftover space is just this wrapper's own
 // (page-blue) background showing through, not baked-in video pixels.
+// Loaded via the YouTube IFrame Player API (not a static embed `src`) so
+// playback rate can be forced to half speed, same as the Flutter app.
 function YoutubeHero({ youtubeId, title }: { youtubeId: string; title: string }) {
   const wrapRef = useRef<HTMLDivElement>(null);
+  const mountRef = useRef<HTMLDivElement>(null);
+  const playerRef = useRef<any>(null);
   const [size, setSize] = useState<{ w: number; h: number } | null>(null);
 
   useEffect(() => {
@@ -151,20 +184,51 @@ function YoutubeHero({ youtubeId, title }: { youtubeId: string; title: string })
     return () => obs.disconnect();
   }, []);
 
+  useEffect(() => {
+    if (!size || !mountRef.current) return;
+    let destroyed = false;
+    loadYoutubeApi().then(() => {
+      if (destroyed || !mountRef.current) return;
+      playerRef.current = new window.YT.Player(mountRef.current, {
+        videoId: youtubeId,
+        width: '100%',
+        height: '100%',
+        playerVars: {
+          autoplay: 1, mute: 1, loop: 1, playlist: youtubeId,
+          controls: 0, playsinline: 1, modestbranding: 1, rel: 0,
+        },
+        events: {
+          onReady: (e: any) => {
+            e.target.mute();
+            e.target.setPlaybackRate(YOUTUBE_PLAYBACK_RATE);
+            e.target.playVideo();
+            try { e.target.getIframe().title = title; } catch {}
+          },
+          onStateChange: (e: any) => {
+            if (
+              e.data === window.YT.PlayerState.PLAYING &&
+              e.target.getPlaybackRate() !== YOUTUBE_PLAYBACK_RATE
+            ) {
+              e.target.setPlaybackRate(YOUTUBE_PLAYBACK_RATE);
+            }
+          },
+        },
+      });
+    });
+    return () => {
+      destroyed = true;
+      playerRef.current?.destroy?.();
+      playerRef.current = null;
+    };
+  }, [youtubeId, size !== null]);
+
   return (
     <div
       ref={wrapRef}
       className="absolute inset-0 flex items-center justify-center"
       style={{ background: '#0A1628' }}
     >
-      {size && (
-        <iframe
-          src={`https://www.youtube.com/embed/${youtubeId}?autoplay=1&mute=1&loop=1&playlist=${youtubeId}&controls=0&playsinline=1&modestbranding=1&rel=0`}
-          title={title}
-          style={{ border: 0, pointerEvents: 'none', width: size.w, height: size.h }}
-          allow="autoplay; encrypted-media"
-        />
-      )}
+      {size && <div ref={mountRef} style={{ width: size.w, height: size.h, pointerEvents: 'none' }} />}
     </div>
   );
 }

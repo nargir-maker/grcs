@@ -335,11 +335,11 @@ export function OrosimaDiadomon({ member }: { member: MemberProfile }) {
         )}
 
         {/* Brevet count awards */}
-        <AwardTile src={img('100_brm2.png')}  label="100 BRM"  current={total} target={100} />
-        <AwardTile src={img('200_brm1.png')}  label="200 BRM"  current={total} target={200} />
-        <AwardTile src={img('300_brm.png')}   label="300 BRM"  current={total} target={300} />
-        <AwardTile src={img('400_brm.png')}   label="400 BRM"  current={total} target={400} />
-        <AwardTile src={img('500_brm.png')}   label="600 BRM"  current={total} target={600} />
+        <AwardTile src={img('100_brm2.png')}  label="100 Brevet"  current={total} target={100} />
+        <AwardTile src={img('200_brm1.png')}  label="200 Brevet"  current={total} target={200} />
+        <AwardTile src={img('300_brm.png')}   label="300 Brevet"  current={total} target={300} />
+        <AwardTile src={img('400_brm.png')}   label="400 Brevet"  current={total} target={400} />
+        <AwardTile src={img('500_brm.png')}   label="600 Brevet"  current={total} target={600} />
       </ScrollRail>
     </SectionCard>
   );

@@ -160,7 +160,7 @@ export default function RouteTraceBanner({ gpxUrl, topOffset = 0 }: { gpxUrl: st
       {built && (
         <svg
           viewBox={`0 0 ${VB_W} ${VB_H}`}
-          preserveAspectRatio="xMidYMid slice"
+          preserveAspectRatio="none"
           className="absolute inset-0 w-full h-full"
         >
           <defs>

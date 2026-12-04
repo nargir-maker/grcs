@@ -1160,7 +1160,7 @@ export function FilteredProfile({ member }: { member: MemberProfile }) {
       {/* Stats row — recalculates on filter */}
       <div style={{ display: 'flex', gap: 12, marginBottom: 20 }}>
         <StatCard emoji="🚲" value={fmtNum(Math.round(km), dateLocale)}      label={t('toggleKm')}      unit="km"  color="#06b6d4" />
-        <StatCard emoji="🏅" value={String(brevets)}              label={t('statBrevets')}          unit="BRM" color="#f59e0b" />
+        <StatCard emoji="🏅" value={String(brevets)}              label={t('statBrevets')}          unit="BRV" color="#f59e0b" />
         <StatCard emoji="⛰️" value={fmtNum(Math.round(elev), dateLocale)}    label={t('toggleElevation')}      unit="m+"  color="#a78bfa" />
         <StatCard emoji="🏆" value={String(sr)}                   label={t('statSr')} unit="SR"  color="#f87171" />
       </div>

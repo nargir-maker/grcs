@@ -37,6 +37,9 @@ const STD_DURATION_HRS: Record<number, number> = {
 };
 
 const BREVET_TYPES = ['BRM', 'LRM', 'PBP', 'FLC', 'OTHER'] as const;
+const BREVET_TYPE_LABELS: Record<typeof BREVET_TYPES[number], string> = {
+  BRM: 'Brevet', LRM: 'LRM', PBP: 'PBP', FLC: 'FLC', OTHER: 'OTHER',
+};
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 function hoursToHHMM(h: number): string {
@@ -562,7 +565,7 @@ export default function EditBrevetPage() {
           <div className="grid grid-cols-2 gap-4">
             <Field label="Τύπος">
               <select className={sel} value={form.type} onChange={e => set('type', e.target.value)}>
-                {BREVET_TYPES.map(t => <option key={t}>{t}</option>)}
+                {BREVET_TYPES.map(t => <option key={t} value={t}>{BREVET_TYPE_LABELS[t]}</option>)}
               </select>
             </Field>
             <Field label="Πιστοποίηση">

@@ -343,12 +343,12 @@ export default function EditBrevetPage() {
               <Field label="Ημερομηνία" value={form.date} onChange={v => set('date', v)} type="datetime-local" />
               <Field label="Απόσταση (km)" value={form.distance} onChange={v => set('distance', v)} type="number" placeholder="200" />
               <SelectField label="Τύπος" value={form.type} onChange={v => set('type', v)} options={[
-                { value:'BRM',   label:'BRM' },
+                { value:'BRM',   label:'Brevet' },
                 { value:'LRM',   label:'LRM' },
                 { value:'FLC',   label:'Flèche' },
                 { value:'PBP',   label:'PBP' },
                 { value:'SRE',   label:'SRe' },
-                { value:'BRM-100YEARS', label:'100 Years BRM' },
+                { value:'BRM-100YEARS', label:'100 Years Brevet' },
               ]} />
               <SelectField label="Πιστοποίηση" value={form.certification} onChange={v => set('certification', v)} options={[
                 { value:'A.C.P.',       label:'A.C.P.' },

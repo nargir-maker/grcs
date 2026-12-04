@@ -315,7 +315,7 @@ function BrmCard({ e }: { e: BrevetEvent }) {
     : 'ΛΕΣΧΗ ΠΟΔΗΛΑΤΙΚΟΥ ΤΟΥΡΙΣΜΟΥ ΕΛΛΑΔΑΣ';
 
   const subTitle = is100
-    ? '1921 · BRM · 2021'
+    ? '1921 · Brevet · 2021'
     : isLRM
     ? 'LRM EVENT'
     : 'ΔΙΑΔΡΟΜΕΣ ΜΕΓΑΛΩΝ ΑΠΟΣΤΑΣΕΩΝ';
@@ -328,7 +328,7 @@ function BrmCard({ e }: { e: BrevetEvent }) {
         {is100 && (
           <>
             <div style={{ fontWeight:700, fontSize:18, color:'#3e2723', letterSpacing:1.2 }}>1921 - 2021</div>
-            <div style={{ fontWeight:500, fontSize:11, color:'#3e2723' }}>100 YEARS BRM</div>
+            <div style={{ fontWeight:500, fontSize:11, color:'#3e2723' }}>100 YEARS BREVET</div>
           </>
         )}
         {!is100 && (
@@ -836,7 +836,7 @@ function AnniversaryCard({ e }: { e: BrevetEvent }) {
     <div style={{ background:'#e0d8cc', border:'2px solid rgba(100,80,0,0.2)', borderRadius:4, height:'100%', display:'flex', flexDirection:'column', overflow:'hidden' }}>
       <div style={{ background:'#c5b9a5', padding:'8px 12px', textAlign:'center', flexShrink:0 }}>
         <div style={{ fontWeight:700, fontSize:18, color:'#3e2723', letterSpacing:1.2 }}>1921 - 2021</div>
-        <div style={{ fontSize:11, color:'#3e2723', fontWeight:500 }}>100 YEARS BRM</div>
+        <div style={{ fontSize:11, color:'#3e2723', fontWeight:500 }}>100 YEARS BREVET</div>
       </div>
 
       <div style={{ flex:1, padding:'10px 12px', display:'flex', flexDirection:'column', alignItems:'center', gap:6 }}>

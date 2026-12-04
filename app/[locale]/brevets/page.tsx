@@ -610,6 +610,12 @@ export default function BrevetsPage() {
 
         </div>
 
+        {!loading && (
+          <p className="text-white/50 text-sm mb-4">
+            {t('brevetsCountFiltered', { filtered: filtered.length, total: brevets.length })}
+          </p>
+        )}
+
         {/* ── CONTENT ── */}
         {loading ? (
           <div className="flex items-center justify-center py-24">
@@ -635,12 +641,6 @@ export default function BrevetsPage() {
               />
             ))}
           </div>
-        )}
-
-        {!loading && (
-          <p className="text-white/30 text-xs text-center mt-8">
-            {t('brevetsCount', { count: filtered.length })}
-          </p>
         )}
 
       </div>

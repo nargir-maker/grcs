@@ -150,7 +150,8 @@
     "certLabel": "Φορέας:",
     "loadingText": "Φόρτωση brevets...",
     "noneFound": "Δεν βρέθηκαν brevets",
-    "brevetsCount": "{count} brevets"
+    "brevetsCount": "{count} brevets",
+    "brevetsCountFiltered": "{filtered} από {total} brevets"
   },
   "brevetDetail": {
     "loadingWeather": "Φόρτωση καιρού...",
@@ -426,7 +427,7 @@
     "chartCertLabel": "ACP vs HAR",
     "chartCertTitle": "Κατανομή πιστοποιήσεων",
     "chartTypesLabel": "Τύποι\nbrevet",
-    "chartTypesTitle": "BRM / LRM / FLC / PBP",
+    "chartTypesTitle": "Brevet / LRM / FLC / PBP",
     "chartOrganizersLabel": "Ανά\nσύλλογο",
     "chartOrganizersTitle": "Ολοκληρώσεις ανά διοργανωτή",
     "chartSrLabel": "Super\nRandonneurs",

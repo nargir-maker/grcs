@@ -150,7 +150,8 @@
     "certLabel": "Authority:",
     "loadingText": "Loading brevets...",
     "noneFound": "No brevets found",
-    "brevetsCount": "{count} brevets"
+    "brevetsCount": "{count} brevets",
+    "brevetsCountFiltered": "{filtered} of {total} brevets"
   },
   "brevetDetail": {
     "loadingWeather": "Loading weather...",
@@ -426,7 +427,7 @@
     "chartCertLabel": "ACP vs HAR",
     "chartCertTitle": "Certification distribution",
     "chartTypesLabel": "Brevet\ntypes",
-    "chartTypesTitle": "BRM / LRM / FLC / PBP",
+    "chartTypesTitle": "Brevet / LRM / FLC / PBP",
     "chartOrganizersLabel": "By\nclub",
     "chartOrganizersTitle": "Completions by organizer",
     "chartSrLabel": "Super\nRandonneurs",
