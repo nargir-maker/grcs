@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState, useCallback, useRef } from 'react';
 import { db } from '@/app/lib/firebase';
 import { useParams } from 'next/navigation';
 import { doc, getDoc, getDocFromCache, getDocs, collection, query, where } from 'firebase/firestore';
@@ -117,6 +117,56 @@ interface BrevetDetail {
   externalRegistration: string;
   allowPreRide: boolean; allowPostRide: boolean;
   entryCost: number; hasMedal: boolean; medalCost: number;
+  videoUrl: string;
+}
+
+// Extracts an 11-char YouTube video id from any common URL shape
+// (youtu.be/, watch?v=, /shorts/, /embed/, /live/) or a bare id — same
+// matching the Flutter app's `Brevet.youtubeId` getter uses.
+function extractYoutubeId(url: string): string | null {
+  if (!url) return null;
+  const trimmed = url.trim();
+  if (/^[\w-]{11}$/.test(trimmed)) return trimmed;
+  const m = trimmed.match(/(?:youtu\.be\/|\/(?:shorts|embed|live)\/|[?&]v=)([\w-]{11})/);
+  return m ? m[1] : null;
+}
+
+// Contain-fits the video at its native 16:9 ratio inside whatever box the hero
+// gives it — never cropping — so YouTube's own player never has to draw its
+// own black letterbox bars. Any leftover space is just this wrapper's own
+// (page-blue) background showing through, not baked-in video pixels.
+function YoutubeHero({ youtubeId, title }: { youtubeId: string; title: string }) {
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const [size, setSize] = useState<{ w: number; h: number } | null>(null);
+
+  useEffect(() => {
+    const el = wrapRef.current;
+    if (!el) return;
+    const obs = new ResizeObserver(([entry]) => {
+      const { width, height } = entry.contentRect;
+      const fitsByHeight = width / height > 16 / 9;
+      setSize(fitsByHeight ? { w: height * 16 / 9, h: height } : { w: width, h: width * 9 / 16 });
+    });
+    obs.observe(el);
+    return () => obs.disconnect();
+  }, []);
+
+  return (
+    <div
+      ref={wrapRef}
+      className="absolute inset-0 flex items-center justify-center"
+      style={{ background: '#0A1628' }}
+    >
+      {size && (
+        <iframe
+          src={`https://www.youtube.com/embed/${youtubeId}?autoplay=1&mute=1&loop=1&playlist=${youtubeId}&controls=0&playsinline=1&modestbranding=1&rel=0`}
+          title={title}
+          style={{ border: 0, pointerEvents: 'none', width: size.w, height: size.h }}
+          allow="autoplay; encrypted-media"
+        />
+      )}
+    </div>
+  );
 }
 
 // ── Helpers ────────────────────────────────────────────────────────────────────
@@ -656,6 +706,7 @@ export default function BrevetDetailPage() {
           entryCost: parseFloat(extra.entryCost?.toString() ?? '0') || 0,
           hasMedal: extra.hasMedal === true,
           medalCost: parseFloat(extra.medalCost?.toString() ?? '0') || 0,
+          videoUrl: d.videoUrl?.toString() ?? '',
           climbProfile: (() => {
             const raw = route.climbProfile;
             if (!raw) return [];
@@ -700,6 +751,7 @@ export default function BrevetDetailPage() {
 
   const startDate = brevet.date ? new Date(brevet.date) : null;
   const isCoOrg   = brevet.coOrganizerId && brevet.coOrganizerId !== '' && brevet.coOrganizerId !== '0';
+  const youtubeId = extractYoutubeId(brevet.videoUrl);
 
   return (
     <div className="min-h-screen bg-[#0A1628] px-6 py-12">
@@ -729,11 +781,15 @@ export default function BrevetDetailPage() {
         </div>
 
         {/* ── HERO ── */}
-        <div className="relative mb-8">
+        <div className="relative mb-40">
           <div className="relative h-72 rounded-2xl overflow-hidden border border-white/10 bg-white/5">
-            {brevet.imageUrl
-              ? <img src={brevet.imageUrl} alt={brevet.title} className="w-full h-full object-cover" />
-              : brevet.gpxUrl && <RouteTraceBanner gpxUrl={brevet.gpxUrl} />}
+            {youtubeId ? (
+              <YoutubeHero youtubeId={youtubeId} title={brevet.title} />
+            ) : brevet.imageUrl ? (
+              <img src={brevet.imageUrl} alt={brevet.title} className="w-full h-full object-cover" />
+            ) : (
+              brevet.gpxUrl && <RouteTraceBanner gpxUrl={brevet.gpxUrl} />
+            )}
           </div>
           {startDate && isNightStart(startDate) && (
             <div className="absolute top-3 right-3 z-20 flex flex-col items-center gap-1.5">
@@ -745,7 +801,7 @@ export default function BrevetDetailPage() {
               </span>
             </div>
           )}
-          <div className="absolute left-1/2 -translate-x-1/2 -bottom-8 z-10">
+          <div className="absolute left-1/2 -translate-x-1/2 -bottom-40 z-10">
             <img
               src={isCoOrg ? '/logos/both.png' : brevet.organizerLogo}
               alt={isCoOrg ? t('coOrganizedAlt') : brevet.organizer}

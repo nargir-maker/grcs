@@ -566,7 +566,17 @@
     "fdcHoursInSaddle": "hours in the saddle",
     "fdcElevationUnit": "m elevation",
     "fdcEarthLaps": "{times}× around the Earth 🌍",
-    "fdcEverestTimes": "{times}× Mount Everest 🏔"
+    "fdcEverestTimes": "{times}× Mount Everest 🏔",
+    "nextGoalTitle": "Next goal",
+    "nextGoalSrDone": "Done! 🎉",
+    "nextGoalMedal": "{target}-brevet medal",
+    "bestYearTitle": "Chasing your best year",
+    "bestYearBrevets": "Brevets",
+    "bestYearKm": "Kilometers",
+    "bestYearAscent": "Ascent",
+    "bestYearRecord": "best {year}",
+    "bestYearNew": "new record!",
+    "bestYearTie": "ties best {year}"
   },
   "brevetCards": {
     "outOfTime": "OUT OF TIME",

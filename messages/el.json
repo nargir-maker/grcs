@@ -566,7 +566,17 @@
     "fdcHoursInSaddle": "ώρες στη σέλα",
     "fdcElevationUnit": "m υψομετρικά",
     "fdcEarthLaps": "{times}× ο γύρος της Γης 🌍",
-    "fdcEverestTimes": "{times}× το Έβερεστ 🏔"
+    "fdcEverestTimes": "{times}× το Έβερεστ 🏔",
+    "nextGoalTitle": "Επόμενος στόχος",
+    "nextGoalSrDone": "Ολοκληρώθηκε! 🎉",
+    "nextGoalMedal": "Μετάλλιο {target} brevet",
+    "bestYearTitle": "Κυνηγώντας την καλύτερη χρονιά",
+    "bestYearBrevets": "Μπρεβέ",
+    "bestYearKm": "Χιλιόμετρα",
+    "bestYearAscent": "Υψομετρικά",
+    "bestYearRecord": "ρεκόρ {year}",
+    "bestYearNew": "νέο ρεκόρ!",
+    "bestYearTie": "ισοφάριση ρεκόρ {year}"
   },
   "brevetCards": {
     "outOfTime": "ΕΚΤΟΣ ΧΡΟΝΟΥ",

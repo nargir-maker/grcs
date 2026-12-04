@@ -14,8 +14,6 @@ import { TILE_STYLES, DEFAULT_STYLE, TileSwitcher } from '@/app/components/Breve
 import { getPublicMembers, type RawMemberDoc } from '@/app/lib/publicMembersCache';
 import { normalizeGpxUrl } from '@/app/lib/gpxDates';
 
-const YEAR = 2026;
-
 // Same distance→color convention as the mobile app's history chart, kept in
 // sync across both platforms.
 const DISTANCE_COLORS: { max: number; color: string; label: string }[] = [
@@ -215,6 +213,15 @@ export default function BrevetsOverviewPage() {
   const fittedRef      = useRef(false);
   const prevFilterRef  = useRef('all|all');
 
+  // Follows the brevets list page's year filter via ?year=, same convention as
+  // that page's own organizer-filter query param; falls back to the current year.
+  const [year, setYear] = useState<number>(() => {
+    if (typeof window === 'undefined') return new Date().getFullYear();
+    const y = parseInt(new URLSearchParams(window.location.search).get('year') ?? '');
+    return y || new Date().getFullYear();
+  });
+  const yearOptions = Array.from({ length: 5 }, (_, i) => new Date().getFullYear() + 1 - i);
+
   const [routes, setRoutes]       = useState<RouteInfo[]>([]);
   const [pending, setPending]     = useState(0);
   const [mapReady, setMapReady]   = useState(false);
@@ -298,15 +305,32 @@ export default function BrevetsOverviewPage() {
     return { count: names.length, names };
   }, [selectedId, routes, publicMembers]);
 
-  // Fetch all 2026_* brevet docs (doc IDs are "{year}_{startCity}_{km}_{organizerId}")
+  // Fetch all {year}_* brevet docs (doc IDs are "{year}_{startCity}_{km}_{organizerId}")
   useEffect(() => {
     let cancelled = false;
+
+    // Reset for the newly selected year — clear any routes/polylines left over
+    // from the previous year before fetching.
+    setDocsLoaded(false);
+    setRoutes([]);
+    setSelectedId(null);
+    fetchStartedRef.current = false;
+    fittedRef.current = false;
+    const map = mapRef.current;
+    if (map) {
+      Object.values(polylinesRef.current).forEach(({ line, casing }) => {
+        map.removeLayer(line);
+        map.removeLayer(casing);
+      });
+    }
+    polylinesRef.current = {};
+
     (async () => {
       const [snap, clubsSnap] = await Promise.all([
         getDocs(query(
           collection(db, 'all_brevets'),
-          where(documentId(), '>=', `${YEAR}_`),
-          where(documentId(), '<', `${YEAR + 1}_`),
+          where(documentId(), '>=', `${year}_`),
+          where(documentId(), '<', `${year + 1}_`),
         )),
         getDocs(collection(db, 'clubs')),
       ]);
@@ -352,7 +376,7 @@ export default function BrevetsOverviewPage() {
       if (!cancelled) { setRoutes(list); setClubNames(names); setDocsLoaded(true); }
     })();
     return () => { cancelled = true; };
-  }, []);
+  }, [year]);
 
   // Init the Leaflet map once
   useEffect(() => {
@@ -526,7 +550,7 @@ export default function BrevetsOverviewPage() {
               {t('backToCalendar')}
             </Link>
             <h1 className="text-3xl font-bold text-white mt-2 mb-1">
-              {t('heading', { year: YEAR })}
+              {t('heading', { year })}
             </h1>
             <p className="text-white/50 text-sm">
               {routes.length > 0
@@ -551,6 +575,28 @@ export default function BrevetsOverviewPage() {
               maxHeight: isFullscreen ? undefined : 640,
             }}
           >
+            {/* ── Year filter ── */}
+            <div className="flex items-center gap-1 p-2 border-b border-white/10 flex-wrap">
+              {yearOptions.map(y => (
+                <button
+                  key={y}
+                  onClick={() => {
+                    setYear(y);
+                    const params = new URLSearchParams(window.location.search);
+                    params.set('year', String(y));
+                    window.history.replaceState({}, '', `?${params.toString()}`);
+                  }}
+                  className="flex-1 px-2 py-1.5 rounded-lg text-[11px] font-bold transition-colors"
+                  style={{
+                    background: year === y ? 'rgba(6,182,212,0.2)' : 'transparent',
+                    color:      year === y ? '#06b6d4' : 'rgba(255,255,255,0.5)',
+                  }}
+                >
+                  {y}
+                </button>
+              ))}
+            </div>
+
             {/* ── Club filter ── */}
             <div className="flex items-center gap-1 p-2 border-b border-white/10">
               {CLUB_FILTERS.map(f => (

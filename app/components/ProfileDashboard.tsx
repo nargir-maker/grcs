@@ -30,7 +30,7 @@
 import { useState, useMemo, useRef, useEffect } from 'react';
 import { useTranslations, useLocale } from 'next-intl';
 import { YearCard, ClubsProvider } from './BrevetCards';
-import { OrosimaDiadomon, TaksidiXrono, Epiteugmata, FondDeCulotteCard } from './ProfileSections';
+import { OrosimaDiadomon, TaksidiXrono, Epiteugmata, FondDeCulotteCard, NextGoalCard } from './ProfileSections';
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 interface BrevetEvent {
@@ -1164,6 +1164,9 @@ export function FilteredProfile({ member }: { member: MemberProfile }) {
         <StatCard emoji="⛰️" value={fmtNum(Math.round(elev), dateLocale)}    label={t('toggleElevation')}      unit="m+"  color="#a78bfa" />
         <StatCard emoji="🏆" value={String(sr)}                   label={t('statSr')} unit="SR"  color="#f87171" />
       </div>
+
+      {/* Επόμενος Στόχος — this year's SR progress + next medal + best-year chase */}
+      <NextGoalCard member={filteredMember} activeClub={activeClub} />
 
       {/* Επιτεύγματα — medal images, always from full member stats */}
       <Epiteugmata member={filteredMember} />

@@ -121,7 +121,7 @@ interface Built {
   elevation: { area: string; ridge: string } | null;
 }
 
-export default function RouteTraceBanner({ gpxUrl }: { gpxUrl: string }) {
+export default function RouteTraceBanner({ gpxUrl, topOffset = 0 }: { gpxUrl: string; topOffset?: number }) {
   const [built, setBuilt] = useState<Built | null>(null);
   const [visible, setVisible] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -152,7 +152,11 @@ export default function RouteTraceBanner({ gpxUrl }: { gpxUrl: string }) {
   }, [visible, gpxUrl]);
 
   return (
-    <div ref={containerRef} className="absolute inset-0 overflow-hidden" style={{ background: '#0d1f33' }}>
+    <div
+      ref={containerRef}
+      className="absolute left-0 right-0 bottom-0 overflow-hidden"
+      style={{ top: topOffset, background: '#0d1f33' }}
+    >
       {built && (
         <svg
           viewBox={`0 0 ${VB_W} ${VB_H}`}

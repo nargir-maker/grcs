@@ -337,9 +337,165 @@ export function OrosimaDiadomon({ member }: { member: MemberProfile }) {
         {/* Brevet count awards */}
         <AwardTile src={img('100_brm2.png')}  label="100 BRM"  current={total} target={100} />
         <AwardTile src={img('200_brm1.png')}  label="200 BRM"  current={total} target={200} />
+        <AwardTile src={img('300_brm.png')}   label="300 BRM"  current={total} target={300} />
         <AwardTile src={img('400_brm.png')}   label="400 BRM"  current={total} target={400} />
-        <AwardTile src={img('500_brm.png')}   label="500 BRM"  current={total} target={500} />
+        <AwardTile src={img('500_brm.png')}   label="600 BRM"  current={total} target={600} />
       </ScrollRail>
+    </SectionCard>
+  );
+}
+
+// ══════════════════════════════════════════════════════════════════════════════
+// ΕΠΌΜΕΝΟΣ ΣΤΌΧΟΣ — this year's SR progress (per active club), next brevet-count
+// medal, and "this year vs. best prior year" comparison. Mirrors Flutter's
+// _buildNextGoalCard; the website only ever shows a rider's own profile, so no
+// own-profile gating is needed here (the caller's page already guarantees it).
+// ══════════════════════════════════════════════════════════════════════════════
+const MEDAL_STEPS: [number, string][] = [
+  [100, '100_brm2.png'],
+  [200, '200_brm1.png'],
+  [300, '300_brm.png'],
+  [400, '400_brm.png'],
+  [600, '500_brm.png'],
+];
+
+function DistChip({ dist, done }: { dist: number; done: boolean }) {
+  return (
+    <div style={{
+      flex: 1, padding: '6px 0', textAlign: 'center', borderRadius: 8,
+      background: done ? 'rgba(74,222,128,0.16)' : 'transparent',
+      border: `1.2px solid ${done ? '#4ade80' : 'rgba(255,255,255,0.15)'}`,
+      display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 4,
+    }}>
+      <span style={{ fontSize: 12, color: done ? '#4ade80' : 'rgba(255,255,255,0.25)' }}>{done ? '✓' : '○'}</span>
+      <span style={{ fontSize: 13, fontWeight: 700, color: done ? '#fff' : 'rgba(255,255,255,0.35)' }}>{dist}</span>
+    </div>
+  );
+}
+
+function BestYearRow({ icon, label, cur, bestYear, bestVal, unit, dateLocale, t }: {
+  icon: string; label: string; cur: number; bestYear: number; bestVal: number; unit: string;
+  dateLocale: string; t: ReturnType<typeof useTranslations>;
+}) {
+  const beaten = cur > bestVal;
+  const reached = cur >= bestVal;
+  const barColor = reached ? '#4ade80' : '#60a5fa';
+  const fmt = (v: number) => Math.round(v).toLocaleString(dateLocale);
+  const pct = bestVal > 0 ? Math.min(100, (cur / bestVal) * 100) : 0;
+  return (
+    <div style={{ marginBottom: 10 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+        <span style={{ fontSize: 14 }}>{icon}</span>
+        <span style={{ fontSize: 13, fontWeight: 600, color: '#fff' }}>{label}</span>
+        <span style={{
+          fontSize: 11, color: reached ? '#4ade80' : 'rgba(255,255,255,0.45)',
+          fontWeight: reached ? 700 : 400, flex: 1, overflow: 'hidden',
+          textOverflow: 'ellipsis', whiteSpace: 'nowrap',
+        }}>
+          {beaten ? `🏆 ${t('bestYearNew')}` : reached ? `· ${t('bestYearTie', { year: bestYear })}` : `· ${t('bestYearRecord', { year: bestYear })}`}
+        </span>
+        <span style={{ fontSize: 12, fontWeight: 700, color: reached ? '#4ade80' : '#fff', whiteSpace: 'nowrap' }}>
+          {fmt(cur)}<span style={{ color: 'rgba(255,255,255,0.5)', fontWeight: 400 }}> / {fmt(bestVal)}{unit}</span>
+        </span>
+      </div>
+      <div style={{ marginTop: 4, height: 5, background: 'rgba(255,255,255,0.1)', borderRadius: 3, overflow: 'hidden' }}>
+        <div style={{ width: `${pct}%`, height: '100%', background: barColor, borderRadius: 3 }} />
+      </div>
+    </div>
+  );
+}
+
+export function NextGoalCard({ member, activeClub = 'ALL' }: { member: MemberProfile; activeClub?: 'ALL' | 'ACP' | 'HAR' }) {
+  const t = useTranslations('profileSections');
+  const locale = useLocale();
+  const dateLocale = locale === 'el' ? 'el-GR' : 'en-US';
+  const year = new Date().getFullYear();
+  const events = member.history[String(year)]?.events ?? [];
+
+  function hasDist(d: number): boolean {
+    return events.some(e => {
+      if (String(e.d) !== String(d)) return false;
+      if (activeClub === 'ACP') return (e.acp ?? '').toString().trim() !== '';
+      if (activeClub === 'HAR') return (e.har ?? '').toString().trim() !== '';
+      return true;
+    });
+  }
+  const dists = [200, 300, 400, 600];
+  const done = dists.map(hasDist);
+  const doneCount = done.filter(Boolean).length;
+  const srDone = doneCount === 4;
+  const clubSuffix = activeClub === 'ACP' ? ' · ACP' : activeClub === 'HAR' ? ' · HAR' : '';
+
+  const total = member.totalBrevets; // caller passes an already club-filtered member
+  const nextMedal = MEDAL_STEPS.find(([target]) => total < target);
+
+  function totals(evs: BrevetEvent[]) {
+    let km = 0, ascent = 0;
+    evs.forEach(e => { km += Number(e.d) || 0; ascent += Number(e.as) || 0; });
+    return { brevets: evs.length, km, ascent };
+  }
+  const cur = totals(events);
+  let bestB: [number, number] | null = null;
+  let bestK: [number, number] | null = null;
+  let bestA: [number, number] | null = null;
+  Object.entries(member.history).forEach(([y, data]) => {
+    const yr = parseInt(y);
+    if (!yr || yr >= year) return;
+    const t2 = totals(data.events);
+    if (t2.brevets > 0 && (!bestB || t2.brevets > bestB[1])) bestB = [yr, t2.brevets];
+    if (t2.km > 0 && (!bestK || t2.km > bestK[1])) bestK = [yr, t2.km];
+    if (t2.ascent > 0 && (!bestA || t2.ascent > bestA[1])) bestA = [yr, t2.ascent];
+  });
+
+  return (
+    <SectionCard title={t('nextGoalTitle')} icon="🎯" headerColor="rgba(0,137,123,0.9)">
+      <div style={{ display: 'flex', alignItems: 'center', marginBottom: 8 }}>
+        <span style={{ color: '#fff', fontSize: 15, fontWeight: 700 }}>SR {year}{clubSuffix}</span>
+        <span style={{ flex: 1 }} />
+        <span style={{ color: srDone ? '#4ade80' : 'rgba(255,255,255,0.7)', fontSize: 13, fontWeight: 700 }}>
+          {srDone ? t('nextGoalSrDone') : `${doneCount}/4`}
+        </span>
+      </div>
+      <div style={{ display: 'flex', gap: 6 }}>
+        {dists.map((d, i) => <DistChip key={d} dist={d} done={done[i]} />)}
+      </div>
+
+      {nextMedal && (
+        <>
+          <div style={{ height: 1, background: 'rgba(255,255,255,0.12)', margin: '12px 0' }} />
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+            <img
+              src={img(nextMedal[1])}
+              alt=""
+              style={{ width: 46, height: 46, objectFit: 'contain', opacity: 0.85, flexShrink: 0 }}
+              onError={ev => { (ev.target as HTMLImageElement).style.opacity = '0'; }}
+            />
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                <span style={{ flex: 1, fontSize: 13, fontWeight: 600, color: '#fff', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                  {t('nextGoalMedal', { target: nextMedal[0] })}
+                </span>
+                <span style={{ fontSize: 12, fontWeight: 700, color: 'rgba(255,255,255,0.7)' }}>{total}/{nextMedal[0]}</span>
+              </div>
+              <div style={{ marginTop: 6, height: 6, background: 'rgba(255,255,255,0.12)', borderRadius: 3, overflow: 'hidden' }}>
+                <div style={{ width: `${Math.min(100, (total / nextMedal[0]) * 100)}%`, height: '100%', background: '#60a5fa', borderRadius: 3 }} />
+              </div>
+            </div>
+          </div>
+        </>
+      )}
+
+      {(bestB || bestK || bestA) && (
+        <>
+          <div style={{ height: 1, background: 'rgba(255,255,255,0.12)', margin: '12px 0' }} />
+          <div style={{ fontSize: 10.5, fontWeight: 700, letterSpacing: 0.8, color: 'rgba(255,255,255,0.45)', marginBottom: 8, textTransform: 'uppercase' }}>
+            {t('bestYearTitle')}
+          </div>
+          {bestB && <BestYearRow icon="🚲" label={t('bestYearBrevets')} cur={cur.brevets} bestYear={bestB[0]} bestVal={bestB[1]} unit="" dateLocale={dateLocale} t={t} />}
+          {bestK && <BestYearRow icon="🛣️" label={t('bestYearKm')} cur={cur.km} bestYear={bestK[0]} bestVal={bestK[1]} unit=" km" dateLocale={dateLocale} t={t} />}
+          {bestA && <BestYearRow icon="⛰️" label={t('bestYearAscent')} cur={cur.ascent} bestYear={bestA[0]} bestVal={bestA[1]} unit=" m" dateLocale={dateLocale} t={t} />}
+        </>
+      )}
     </SectionCard>
   );
 }

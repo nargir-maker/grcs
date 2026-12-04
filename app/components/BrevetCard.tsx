@@ -2,6 +2,7 @@
 // Drop-in replacement card component for the brevets grid
 // Usage: <BrevetCard b={brevet} hasCoOrg={hasCoOrg(brevet)} />
 
+import { useEffect, useRef, useState } from 'react';
 import { isNightStart } from '@/app/lib/nightStart';
 import RouteTraceBanner from './RouteTraceBanner';
 
@@ -74,6 +75,16 @@ export default function BrevetCard({ b, hasCoOrg, isFavorite, onToggleFavorite }
     && Date.now() >= startMs
     && Date.now() <= startMs + getTimeLimitHours(b.distance) * 3600000;
 
+  const headerRef = useRef<HTMLDivElement>(null);
+  const [headerHeight, setHeaderHeight] = useState(0);
+  useEffect(() => {
+    const el = headerRef.current;
+    if (!el) return;
+    const obs = new ResizeObserver(([entry]) => setHeaderHeight(entry.contentRect.height));
+    obs.observe(el);
+    return () => obs.disconnect();
+  }, []);
+
   return (
     <a
       href={`/brevets/${b.id}`}
@@ -123,8 +134,9 @@ export default function BrevetCard({ b, hasCoOrg, isFavorite, onToggleFavorite }
           </div>
         )}
 
-        {/* No-photo fallback: GPX route trace as a decorative background */}
-        {!hasImage && b.gpxUrl && <RouteTraceBanner gpxUrl={b.gpxUrl} />}
+        {/* No-photo fallback: GPX route trace as a decorative background,
+            clipped so it starts below the blurred header instead of hiding behind it */}
+        {!hasImage && b.gpxUrl && <RouteTraceBanner gpxUrl={b.gpxUrl} topOffset={headerHeight} />}
 
         {/* Dark gradient overlay on photo — lightens on hover so the photo "lights up" */}
         {(hasImage || b.gpxUrl) && (
@@ -137,6 +149,7 @@ export default function BrevetCard({ b, hasCoOrg, isFavorite, onToggleFavorite }
 
         {/* ── GLASSMORPHISM HEADER ──────────────────────────────────────── */}
         <div
+          ref={headerRef}
           className="relative z-10 flex items-center justify-between px-4 py-3"
           style={{
             background: 'linear-gradient(135deg, rgba(10,22,40,0.72) 0%, rgba(6,182,212,0.08) 100%)',

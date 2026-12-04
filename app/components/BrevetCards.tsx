@@ -244,16 +244,13 @@ function Row({ label, value }: { label: string; value: string }) {
   );
 }
 
-function FinishBadge({ rt, isLRM }: { rt: string; isLRM?: boolean }) {
-  const t = useTranslations('brevetCards');
-  if (!rt || rt === '00:00' || rt === '--:--') return null;
-  const isDNF = rt === 'DNF';
-  const isOut = rt === 'ΕΚΤΟΣ ΧΡΟΝΟΥ';
-  const col   = isDNF ? '#991b1b' : isOut ? 'rgba(220,38,38,0.85)' : isLRM ? 'rgba(147,51,234,0.85)' : 'rgba(30,64,175,0.85)';
+function FinishBadge({ rt }: { rt: string; isLRM?: boolean }) {
+  if (rt !== 'DNF') return null;
+  const col = '#991b1b';
   return (
     <div style={{ display:'inline-block', transform:'rotate(-11deg)', border:`2px solid ${col}`, borderRadius:3, padding:'2px 6px' }}>
-      <span style={{ color:col, fontWeight:700, fontSize:isDNF?13:9, letterSpacing:isDNF?2:1 }}>
-        {isDNF ? 'DNF' : isOut ? t('outOfTime') : t('withinTime')}
+      <span style={{ color:col, fontWeight:700, fontSize:13, letterSpacing:2 }}>
+        DNF
       </span>
     </div>
   );

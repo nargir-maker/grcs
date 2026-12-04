@@ -432,7 +432,7 @@ export default function BrevetsPage() {
             </p>
           </div>
           <Link
-            href="/brevets/overview"
+            href={`/brevets/overview?year=${yearFilter ?? new Date().getFullYear()}`}
             className="flex flex-col items-center gap-1.5 text-xs font-bold px-4 py-3 rounded-xl
               transition-all hover:bg-cyan-500/20 no-underline"
             style={{
@@ -577,9 +577,9 @@ export default function BrevetsPage() {
                   {t('all')}
                 </button>
                 {([
-                  { value: 'ACP' as const,  logo: '/logos/acp_hom.png',  label: 'ACP' },
-                  { value: 'HAR' as const,  logo: '/logos/har_logo3.png', label: 'HAR' },
-                  { value: 'BOTH' as const, logo: '/logos/both.png',     label: 'ACP+HAR' },
+                  { value: 'ACP' as const,  logo: '/logos/LogoAudax-2022.png', label: 'ACP', bg: '#fff' },
+                  { value: 'HAR' as const,  logo: '/logos/har_logo3.png',      label: 'HAR', bg: undefined },
+                  { value: 'BOTH' as const, logo: '/logos/both.png',           label: 'ACP+HAR', bg: undefined },
                 ]).map((c) => {
                   const isSelected = certFilter === c.value;
                   return (
@@ -592,11 +592,13 @@ export default function BrevetsPage() {
                           ? 'border-cyan-500 scale-110 shadow-lg shadow-cyan-500/30'
                           : 'border-white/10 hover:border-white/40 hover:scale-105'
                       }`}
+                      style={{ background: c.bg ?? 'rgba(255,255,255,0.05)' }}
                     >
                       <img
                         src={c.logo}
                         alt={c.label}
-                        className="w-full h-full object-contain bg-white/5"
+                        className="w-full h-full object-contain"
+                        style={c.bg ? { padding: 6 } : undefined}
                         onError={(e) => { (e.target as HTMLImageElement).src = '/logos/000000.png'; }}
                       />
                     </button>
