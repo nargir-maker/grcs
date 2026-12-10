@@ -6,9 +6,20 @@ import { db } from '@/app/lib/firebase';
 import { getPublicMembers } from '@/app/lib/publicMembersCache';
 import { usePageEnabled, ComingSoon } from '@/app/lib/usePageEnabled';
 import { useTranslations } from 'next-intl';
+import FilterPill, { optionRow, useOutsideClose } from '@/app/components/FilterPill';
+import { distanceBucket } from '@/app/lib/brevetSchedule';
 
-const ALL_YEARS = '__all__';
-const ALL_ORGS = '__all__';
+// Distance options = the /brevets list's bands (nominalDistanceBands in the app):
+// everything under 189 km is one «< 190 km» option, a 205 or 360 counts with
+// the 200 / 300 below it, and so on.
+const DIST_KEYS = ['<200', '200', '300', '400', '600', '1000', '1000+'] as const;
+const DIST_RANGE: Record<string, string> = {
+  '200': '189–288', '300': '289–388', '400': '389–588', '600': '589–988', '1000': '989–1025',
+};
+const distKey = (d: number) => distanceBucket(d);
+const distDot = (k: string) => distColor(k === '<200' ? 150 : k === '1000+' ? 1200 : Number(k));
+
+type HistoryMenu = 'year' | 'dist' | 'org';
 
 interface BrevetEvent {
   key: string;
@@ -61,7 +72,7 @@ function parseDate(dt: string): Date {
   return new Date(1900, 0, 1);
 }
 
-function buildEvents(docs: any[], clubNameToId: Record<string, string>): BrevetEvent[] {
+function buildEvents(docs: any[], clubNameToId: Record<string, string>, clubIdToName: Record<string, string>): BrevetEvent[] {
   const map = new Map<string, BrevetEvent>();
 
   for (const raw of docs) {
@@ -85,8 +96,13 @@ function buildEvents(docs: any[], clubNameToId: Record<string, string>): BrevetE
 
         const key = `${name}||${date}`;
         if (!map.has(key)) {
-          const org   = (ev.og ?? '').trim();
-          const orgId = clubNameToId[org] ?? clubNameToId[org.slice(0, 22)] ?? '';
+          // Some events carry the club id instead of its name (as the app does,
+          // resolve it through `clubs`).
+          const rawOg = String(ev.og ?? '').trim();
+          const byId  = /^\d+$/.test(rawOg) && clubIdToName[rawOg] ? rawOg : '';
+          const orgId = byId || (clubNameToId[rawOg] ?? clubNameToId[rawOg.slice(0, 22)] ?? '');
+          // One name per club, so the organizer filter has no duplicates.
+          const org   = clubIdToName[orgId] || rawOg;
           map.set(key, {
             key, name, date,
             organizer: org,
@@ -124,12 +140,19 @@ export default function HistoryPage() {
   const [selected, setSelected]     = useState<BrevetEvent | null>(null);
   const [detailVis, setDetailVis]   = useState(false);
   const [search, setSearch]         = useState('');
-  const [yearFilter, setYearFilter] = useState(ALL_YEARS);
-  const [orgFilter, setOrgFilter]   = useState(ALL_ORGS);
-  const [distFilter, setDistFilter] = useState<number | null>(null);
+  const [yearFilter, setYearFilter] = useState<string | null>(null);
+  const [orgFilter, setOrgFilter]   = useState<string | null>(null);
+  const [distFilter, setDistFilter] = useState<string | null>(null);
+  const [openMenu, setOpenMenu]     = useState<HistoryMenu | null>(null);
   const [sortAsc, setSortAsc]       = useState(false);
   const [partSort, setPartSort]     = useState<'name' | 'time'>('name');
   const [partAsc, setPartAsc]       = useState(true);
+
+  const filterBarRef = useRef<HTMLDivElement>(null);
+  const distLabel = (k: string) => (k === '<200' ? t('under190Short') : k === '1000+' ? '1000+ km' : `${k} km`);
+  const closeMenu = useCallback(() => setOpenMenu(null), []);
+  const toggleMenu = (m: HistoryMenu) => setOpenMenu(cur => (cur === m ? null : m));
+  useOutsideClose(filterBarRef, openMenu !== null, closeMenu);
 
   const selRef = useRef<BrevetEvent | null>(null);
   useEffect(() => { selRef.current = selected; }, [selected]);
@@ -138,33 +161,45 @@ export default function HistoryPage() {
     Promise.all([getPublicMembers(), getDocs(collection(db, 'clubs'))])
       .then(([docs, snap]) => {
         const nm: Record<string, string> = {};
+        const idName: Record<string, string> = {};
         snap.docs.forEach(d => {
           const x = d.data();
+          const short = String(x.CLUB_NAME_SHORT_GR || x.CLUB_NAME_SHORT_EN || '').trim();
+          if (short) idName[d.id] = short;
           [x.CLUB_NAME_SHORT_EN, x.CLUB_NAME_SHORT_GR].filter(Boolean).forEach((n: string) => {
             const t = n.trim();
             nm[t] = d.id;
             if (t.length > 22) nm[t.slice(0, 22)] = d.id;
           });
         });
-        setEvents(buildEvents(docs, nm));
+        setEvents(buildEvents(docs, nm, idName));
         setLoading(false);
       })
       .catch(e => { console.error(e); setLoading(false); });
   }, []);
 
+  // Options with how many brevets each holds.
   const years = useMemo(() => {
-    const s = new Set(events.map(e => e.year));
-    return [ALL_YEARS, ...Array.from(s).sort((a, b) => b.localeCompare(a))];
+    const m = new Map<string, number>();
+    events.forEach(e => m.set(e.year, (m.get(e.year) ?? 0) + 1));
+    return Array.from(m).sort((a, b) => b[0].localeCompare(a[0]));
   }, [events]);
 
   const orgs = useMemo(() => {
-    const s = new Set(events.map(e => e.organizer).filter(Boolean));
-    return [ALL_ORGS, ...Array.from(s).sort((a, b) => a.localeCompare(b, 'el'))];
+    const m = new Map<string, { count: number; id: string }>();
+    events.forEach(e => {
+      if (!e.organizer) return;
+      const cur = m.get(e.organizer);
+      if (cur) { cur.count++; if (!cur.id) cur.id = e.organizerId; }
+      else m.set(e.organizer, { count: 1, id: e.organizerId });
+    });
+    return Array.from(m).sort((a, b) => a[0].localeCompare(b[0], 'el'));
   }, [events]);
 
   const distances = useMemo(() => {
-    const s = new Set(events.map(e => e.distance).filter(Boolean));
-    return Array.from(s).sort((a, b) => a - b);
+    const m = new Map<string, number>();
+    events.forEach(e => { if (e.distance) { const k = distKey(e.distance); m.set(k, (m.get(k) ?? 0) + 1); } });
+    return DIST_KEYS.filter(k => m.has(k)).map(k => [k, m.get(k)!] as const);
   }, [events]);
 
   const filtered = useMemo(() => {
@@ -173,9 +208,9 @@ export default function HistoryPage() {
       const q = search.trim().toLowerCase();
       list = list.filter(e => e.name.toLowerCase().includes(q) || e.organizer.toLowerCase().includes(q));
     }
-    if (yearFilter !== ALL_YEARS) list = list.filter(e => e.year === yearFilter);
-    if (orgFilter !== ALL_ORGS) list = list.filter(e => e.organizer === orgFilter);
-    if (distFilter !== null)  list = list.filter(e => e.distance === distFilter);
+    if (yearFilter !== null) list = list.filter(e => e.year === yearFilter);
+    if (orgFilter !== null)  list = list.filter(e => e.organizer === orgFilter);
+    if (distFilter !== null) list = list.filter(e => distKey(e.distance) === distFilter);
     return sortAsc ? [...list].reverse() : list;
   }, [events, search, yearFilter, orgFilter, distFilter, sortAsc]);
 
@@ -231,86 +266,141 @@ export default function HistoryPage() {
           <p className="text-white/40 text-sm">{t('pageSubhead')}</p>
         </div>
 
-        {/* Search */}
-        <div className="relative mb-4">
-          <span className="absolute left-4 top-1/2 -translate-y-1/2 text-white/30 pointer-events-none">🔍</span>
-          <input
-            type="text"
-            value={search}
-            onChange={e => setSearch(e.target.value)}
-            placeholder={t('searchPlaceholder')}
-            className="w-full bg-white/[0.04] border border-white/10 text-white placeholder-white/25
-              rounded-2xl pl-10 pr-10 py-3.5 text-sm focus:outline-none focus:border-cyan-500/40 transition-colors"
-          />
-          {search && (
-            <button onClick={() => setSearch('')}
-              className="absolute right-4 top-1/2 -translate-y-1/2 text-white/30 hover:text-white transition-colors text-xl leading-none">
-              ×
-            </button>
+        {/* Search + filters (one row; scrolls sideways on phones, panels open as bottom sheets) */}
+        <div ref={filterBarRef} className="mb-5">
+          <div className="relative mb-3">
+            <span className="absolute left-4 top-1/2 -translate-y-1/2 text-white/30 pointer-events-none">🔍</span>
+            <input
+              type="text"
+              value={search}
+              onChange={e => setSearch(e.target.value)}
+              placeholder={t('searchPlaceholder')}
+              className="w-full bg-white/[0.04] border border-white/10 text-white placeholder-white/25
+                rounded-2xl pl-10 pr-10 py-3.5 text-sm focus:outline-none focus:border-cyan-500/40 transition-colors"
+            />
+            {search && (
+              <button onClick={() => setSearch('')} aria-label="✕"
+                className="absolute right-4 top-1/2 -translate-y-1/2 text-white/30 hover:text-white transition-colors text-xl leading-none">
+                ×
+              </button>
+            )}
+          </div>
+
+          {!loading && (
+            <div className="flex items-center gap-2 overflow-x-auto sm:overflow-visible sm:flex-wrap
+              -mx-5 px-5 sm:mx-0 sm:px-0 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+
+              {/* Year */}
+              <FilterPill
+                label={<>📅 {yearFilter ?? t('allYears')}</>}
+                title={t('yearLabel')}
+                active={yearFilter !== null}
+                open={openMenu === 'year'}
+                onToggle={() => toggleMenu('year')}
+                onClose={closeMenu}
+                panelWidth={220}
+              >
+                <div className="flex flex-col gap-0.5 sm:max-h-80 sm:overflow-y-auto">
+                  <button type="button" className={optionRow(yearFilter === null)}
+                    onClick={() => { setYearFilter(null); closeMenu(); }}>
+                    <span className="flex-1">{t('allYears')}</span>
+                    <span className="text-xs text-white/35 tabular-nums">{events.length}</span>
+                  </button>
+                  {years.map(([y, n]) => (
+                    <button key={y} type="button" className={optionRow(yearFilter === y)}
+                      onClick={() => { setYearFilter(y); closeMenu(); }}>
+                      <span className="flex-1 tabular-nums">{y}</span>
+                      <span className="text-xs text-white/35 tabular-nums">{n}</span>
+                    </button>
+                  ))}
+                </div>
+              </FilterPill>
+
+              {/* Distance — everything under 190 km is one option */}
+              <FilterPill
+                label={<>📏 {distFilter === null ? t('allDistances') : distLabel(distFilter)}</>}
+                title={t('distanceLabel')}
+                active={distFilter !== null}
+                open={openMenu === 'dist'}
+                onToggle={() => toggleMenu('dist')}
+                onClose={closeMenu}
+                panelWidth={300}
+              >
+                <button type="button" className={`${optionRow(distFilter === null)} mb-1`}
+                  onClick={() => { setDistFilter(null); closeMenu(); }}>
+                  <span className="flex-1">{t('allDistances')}</span>
+                  <span className="text-xs text-white/35 tabular-nums">{events.length}</span>
+                </button>
+                <div className="flex flex-col gap-0.5">
+                  {distances.map(([k, n]) => (
+                    <button key={k} type="button" className={optionRow(distFilter === k)}
+                      onClick={() => { setDistFilter(k); closeMenu(); }}>
+                      <span className="w-3 h-3 rounded-full shrink-0" style={{ backgroundColor: distDot(k) }} />
+                      <span className="flex-1">
+                        {k === '<200' ? t('under190') : k === '1000+' ? t('over1000') : `${k} km`}
+                        {(k === '<200' || DIST_RANGE[k]) && (
+                          <span className="block text-[11px] font-normal text-white/40">
+                            {k === '<200' ? t('under190Hint') : t('rangeHint', { range: DIST_RANGE[k] })}
+                          </span>
+                        )}
+                      </span>
+                      <span className="text-xs text-white/35 tabular-nums">{n}</span>
+                    </button>
+                  ))}
+                </div>
+              </FilterPill>
+
+              {/* Organizer */}
+              <FilterPill
+                label={<span className="max-w-[11rem] truncate">🏁 {orgFilter ?? t('allOrganizers')}</span>}
+                title={t('organizerLabel')}
+                active={orgFilter !== null}
+                open={openMenu === 'org'}
+                onToggle={() => toggleMenu('org')}
+                onClose={closeMenu}
+                panelWidth={320}
+              >
+                <div className="flex flex-col gap-0.5 sm:max-h-96 sm:overflow-y-auto">
+                  <button type="button" className={optionRow(orgFilter === null)}
+                    onClick={() => { setOrgFilter(null); closeMenu(); }}>
+                    <span className="w-6 shrink-0" />
+                    <span className="flex-1">{t('allOrganizers')}</span>
+                    <span className="text-xs text-white/35 tabular-nums">{events.length}</span>
+                  </button>
+                  {orgs.map(([o, { count, id }]) => (
+                    <button key={o} type="button" className={optionRow(orgFilter === o)}
+                      onClick={() => { setOrgFilter(o); closeMenu(); }}>
+                      {id
+                        ? <img loading="lazy" src={`/logos/${id}.png`} alt="" className="w-6 h-6 object-contain shrink-0"
+                            onError={e => { (e.target as HTMLImageElement).style.visibility = 'hidden'; }} />
+                        : <span className="w-6 shrink-0" />}
+                      <span className="flex-1 min-w-0 truncate">{o}</span>
+                      <span className="text-xs text-white/35 tabular-nums">{count}</span>
+                    </button>
+                  ))}
+                </div>
+              </FilterPill>
+
+              {(yearFilter !== null || distFilter !== null || orgFilter !== null || search) && (
+                <button type="button" title={t('clearFiltersTitle')}
+                  onClick={() => { setYearFilter(null); setDistFilter(null); setOrgFilter(null); setSearch(''); closeMenu(); }}
+                  className="h-11 px-3 rounded-lg text-sm font-bold text-white/55 hover:text-white whitespace-nowrap flex-shrink-0">
+                  ✕ {t('clearFilters')}
+                </button>
+              )}
+            </div>
           )}
         </div>
 
         {!loading && (
-          <>
-            {/* Year chips */}
-            <div className="overflow-x-auto pb-2 mb-2">
-              <div className="flex gap-2 w-max">
-                {years.map(y => (
-                  <button key={y} onClick={() => setYearFilter(y)}
-                    className={`px-4 py-1.5 rounded-full text-xs font-bold transition-all whitespace-nowrap
-                      ${yearFilter === y
-                        ? 'bg-cyan-500 text-black shadow-lg shadow-cyan-500/20'
-                        : 'bg-white/[0.06] text-white/45 hover:bg-white/10 hover:text-white border border-white/10'}`}>
-                    {y === ALL_YEARS ? t('allYears') : y}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {/* Organizer chips */}
-            <div className="overflow-x-auto pb-2 mb-4">
-              <div className="flex gap-2 w-max">
-                {orgs.map(o => (
-                  <button key={o} onClick={() => setOrgFilter(o)}
-                    className={`px-4 py-1.5 rounded-full text-xs font-bold transition-all whitespace-nowrap
-                      ${orgFilter === o
-                        ? 'bg-amber-400 text-black shadow-lg shadow-amber-400/20'
-                        : 'bg-white/[0.06] text-white/45 hover:bg-white/10 hover:text-white border border-white/10'}`}>
-                    {o === ALL_ORGS ? t('allOrganizers') : o}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {/* Distance circles + count + sort */}
-            <div className="flex items-center justify-between mb-6 flex-wrap gap-3">
-              <div className="flex gap-2 flex-wrap">
-                {distances.map(d => (
-                  <button key={d}
-                    onClick={() => setDistFilter(prev => prev === d ? null : d)}
-                    className="w-10 h-10 rounded-full font-bold transition-all duration-200"
-                    style={{
-                      backgroundColor: distColor(d),
-                      color: d <= 200 ? '#000' : '#fff',
-                      fontSize: 11,
-                      opacity: distFilter === null || distFilter === d ? 1 : 0.3,
-                      transform: distFilter === d ? 'scale(1.18)' : 'scale(1)',
-                      boxShadow: distFilter === d ? `0 0 14px ${distColor(d)}70` : 'none',
-                    }}>
-                    {d}
-                  </button>
-                ))}
-              </div>
-              <div className="flex items-center gap-3">
-                <span className="text-white/35 text-xs tabular-nums">{t('brevetCount', { count: filtered.length })}</span>
-                <button onClick={() => setSortAsc(s => !s)}
-                  className="text-xs font-semibold text-white/45 hover:text-white
-                    bg-white/[0.05] border border-white/10 px-3 py-1.5 rounded-full transition-colors">
-                  {sortAsc ? t('sortOldest') : t('sortNewest')}
-                </button>
-              </div>
-            </div>
-          </>
+          <div className="flex items-center justify-between mb-4 gap-3">
+            <span className="text-white/45 text-sm tabular-nums">{t('brevetCount', { count: filtered.length })}</span>
+            <button onClick={() => setSortAsc(s => !s)}
+              className="text-xs font-semibold text-white/45 hover:text-white
+                bg-white/[0.05] border border-white/10 px-3 py-1.5 rounded-full transition-colors">
+              {sortAsc ? t('sortOldest') : t('sortNewest')}
+            </button>
+          </div>
         )}
 
         {/* Content */}
