@@ -20,35 +20,6 @@ import {
 import { Link } from '@/i18n/navigation';
 import { useTranslations, useLocale } from 'next-intl';
 
-const globeButtonStyle = `
-  @keyframes globeSpin {
-    0%, 100% { transform: scaleX(1) rotate(0deg); }
-    25%      { transform: scaleX(0.55) rotate(-3deg); }
-    50%      { transform: scaleX(1) rotate(0deg); }
-    75%      { transform: scaleX(0.55) rotate(3deg); }
-  }
-  .globe-spin-img {
-    animation: globeSpin 4s ease-in-out infinite;
-    transform-origin: center;
-  }
-  @keyframes globeShineSweep {
-    0%   { transform: translateX(-120%) rotate(20deg); opacity: 0; }
-    8%   { opacity: 0.9; }
-    20%  { transform: translateX(120%) rotate(20deg); opacity: 0; }
-    100% { transform: translateX(120%) rotate(20deg); opacity: 0; }
-  }
-  .globe-shine {
-    position: absolute;
-    top: -50%;
-    left: 0;
-    width: 40%;
-    height: 200%;
-    background: linear-gradient(90deg, transparent, rgba(255,255,255,0.85), transparent);
-    animation: globeShineSweep 4s ease-in-out infinite;
-    pointer-events: none;
-  }
-`;
-
 const scrollStyle = `
   @keyframes brevScroll {
     0% { transform: translateX(0); }
@@ -758,32 +729,13 @@ function BrevetsPageInner() {
         })()}
 
         {/* ── HEADER ── */}
-        <div className="mb-10 flex flex-wrap items-end justify-between gap-4">
-          <div>
-            <h1 className="text-3xl font-bold text-white mb-2">
-              {t('heading')}
-            </h1>
-            <p className="text-white/50">
-              {t('subheading')}
-            </p>
-          </div>
-          <Link
-            href={`/brevets/overview?year=${yearFilter ?? new Date().getFullYear()}`}
-            className="flex flex-col items-center gap-1.5 text-xs font-bold px-4 py-3 rounded-xl
-              transition-all hover:bg-cyan-500/20 no-underline"
-            style={{
-              color: '#06b6d4',
-              border: '1px solid rgba(6,182,212,0.3)',
-              background: 'rgba(6,182,212,0.08)',
-            }}
-          >
-            <style>{globeButtonStyle}</style>
-            <span className="relative w-[72px] h-[72px] flex-shrink-0 overflow-hidden rounded-full">
-              <img src="/hellas.png" alt="" className="globe-spin-img w-full h-full object-contain" />
-              <span className="globe-shine" />
-            </span>
-            {t('mapButton')}
-          </Link>
+        <div className="mb-8">
+          <h1 className="text-3xl font-bold text-white mb-2">
+            {t('heading')}
+          </h1>
+          <p className="text-white/50">
+            {t('subheading')}
+          </p>
         </div>
 
         {/* ── FILTERS — search + one row of dropdown buttons ── */}
@@ -1106,21 +1058,39 @@ function BrevetsPageInner() {
         )}
 
 {/* ── COUNT + VIEW SWITCH ── */}
-        <div className="flex items-center justify-between gap-3 mb-4">
-          <p className="text-white/50 text-sm">
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 mb-4">
+          <p className="text-white/50 text-xs sm:text-sm">
             {!loading && !waitingForRegions && t('brevetsCountFiltered', {
               filtered: isCalendar ? calMonthCount : filtered.length,
               total: brevets.length,
             })}
           </p>
-          <ViewSwitch
-            value={view}
-            onChange={(v) => {
-              // The calendar always shows one season.
-              if (v === 'calendar' && yearFilter === null) setYearFilter(nowYear);
-              setView(v);
-            }}
-          />
+          <div className="flex items-center gap-2 ml-auto">
+            {/* «Γεωγραφική κάλυψη» — the season's map, another way to see the list (as in the app) */}
+            <Link
+              href={`/brevets/overview?year=${yearFilter ?? nowYear}`}
+              title={t('mapButtonTitle')}
+              className="flex items-center gap-1.5 h-9 px-2.5 sm:px-3 rounded-lg text-xs sm:text-sm font-bold border
+                whitespace-nowrap no-underline transition-colors text-cyan-300 border-cyan-500/40 bg-cyan-500/10
+                hover:bg-cyan-500/20 hover:border-cyan-400"
+            >
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2"
+                strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                <path d="M9 4 3 6.5v13.5L9 17.5l6 2.5 6-2.5V4l-6 2.5L9 4Z" />
+                <path d="M9 4v13.5M15 6.5V20" />
+              </svg>
+              <span className="sm:hidden">{t('mapButtonShort')}</span>
+              <span className="hidden sm:inline">{t('mapButton')}</span>
+            </Link>
+            <ViewSwitch
+              value={view}
+              onChange={(v) => {
+                // The calendar always shows one season.
+                if (v === 'calendar' && yearFilter === null) setYearFilter(nowYear);
+                setView(v);
+              }}
+            />
+          </div>
         </div>
 
         {/* ── CONTENT ── */}
