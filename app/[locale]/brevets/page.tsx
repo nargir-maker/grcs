@@ -1,12 +1,18 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { Suspense, useEffect, useRef, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { db } from '@/app/lib/firebase';
 import { collection, getDocs, query, where } from 'firebase/firestore';
 import { usePageEnabled, ComingSoon } from '@/app/lib/usePageEnabled';
 import BrevetCard from '@/app/components/BrevetCard';
 import { useInterestedBrevets } from '@/app/lib/useInterestedBrevets';
 import { normalizeGpxUrl } from '@/app/lib/gpxDates';
+import { distanceBucket, inNextDays } from '@/app/lib/brevetSchedule';
+import { useLocalPref } from '@/app/lib/useLocalPref';
+import {
+  BREVET_VIEWS, BrevetCalendar, CompactBrevetList, ViewSwitch, type BrevetView,
+} from '@/app/components/BrevetScheduleViews';
 import { Link } from '@/i18n/navigation';
 import { useTranslations, useLocale } from 'next-intl';
 
@@ -67,8 +73,8 @@ const scrollStyle = `
 // Brevets are cached per year ('all' = every year), so switching year only
 // fetches that year's docs instead of the whole all_brevets collection.
 const cachedBrevets = new Map<string, { data: Brevet[]; ts: number }>();
-let cachedClubs: Record<string, string> = {};
-let cachedLogos: Record<string, string> = {};
+const cachedClubs: Record<string, string> = {};
+const cachedLogos: Record<string, string> = {};
 const CACHE_TTL = 10 * 60 * 1000;
 
 interface Brevet {
@@ -93,26 +99,22 @@ interface Brevet {
   entryCost: number;
   hasMedal: boolean;
   medalCost: number;
-}
-
-const NOMINAL_DISTANCE_BANDS: Record<number, [number, number]> = {
-  200:  [189, 225],
-  300:  [289, 325],
-  400:  [389, 425],
-  600:  [589, 625],
-  1000: [989, 1025],
-};
-
-function distanceBucket(d: number): string {
-  if (d < NOMINAL_DISTANCE_BANDS[200][0])  return '<200';
-  if (d > NOMINAL_DISTANCE_BANDS[1000][1]) return '1000+';
-  for (const cat of [1000, 600, 400, 300]) {
-    if (d >= NOMINAL_DISTANCE_BANDS[cat][0]) return String(cat);
-  }
-  return '200';
+  closeTimeIso: string;
 }
 
 type CertCategory = 'ACP' | 'HAR' | 'BOTH';
+const CERT_VALUES: readonly CertCategory[] = ['ACP', 'HAR', 'BOTH'];
+const DIST_VALUES = ['<200', '200', '300', '400', '600', '1000', '1000+'];
+
+// Difficulty labels are Greek strings; the URL uses these short keys instead.
+const DIFF_KEYS: Record<string, string> = {
+  easy: 'ΕΥΚΟΛΟ', medium: 'ΜΕΤΡΙΟ', hard: 'ΔΥΣΚΟΛΟ', veryhard: 'ΠΟΛΥ ΔΥΣΚΟΛΟ', extreme: 'ΑΚΡΑΙΟ',
+};
+const diffKeyOf = (label: string) => Object.keys(DIFF_KEYS).find((k) => DIFF_KEYS[k] === label);
+
+// monthFilter value for «Έως · N ημ.» (running now or starting within N days).
+const MONTH_NEXT = -1;
+const NEXT_WINDOWS = ['7', '14', '30'] as const;
 
 function certCategory(b: Brevet): CertCategory {
   const certNorm = b.certification.toUpperCase().replace(/\./g, '').trim();
@@ -140,36 +142,103 @@ function computeBDI(wcs: number, km: number, ascent: number): number {
   return (km / 100) * (1 + ascent / (km * 8));
 }
 
+const pageSpinner = (
+  <div className="min-h-screen bg-[#0A1628] flex items-center justify-center">
+    <div className="w-8 h-8 border-2 border-cyan-500 border-t-transparent rounded-full animate-spin" />
+  </div>
+);
+
+// useSearchParams needs a Suspense boundary for the prerendered route.
 export default function BrevetsPage() {
+  return (
+    <Suspense fallback={pageSpinner}>
+      <BrevetsPageInner />
+    </Suspense>
+  );
+}
+
+function BrevetsPageInner() {
   const t = useTranslations('brevets');
   const locale = useLocale();
   const dateLocale = locale === 'el' ? 'el-GR' : 'en-US';
+  const sp = useSearchParams();
+  const nowYear = new Date().getFullYear();
+  const yearOptions = Array.from({ length: 5 }, (_, i) => nowYear + 1 - i);
+  const minYear = yearOptions[yearOptions.length - 1];
+  const maxYear = yearOptions[0];
+
   const [brevets, setBrevets] = useState<Brevet[]>([]);
   const [loading, setLoading] = useState(true);
-  const [filter, setFilter] = useState<string | null>(null);
-  const [search, setSearch] = useState('');
-  const [yearFilter, setYearFilter] = useState<number | null>(new Date().getFullYear());
-  const yearOptions = Array.from({ length: 5 }, (_, i) => new Date().getFullYear() + 1 - i);
-  const [difficultyFilter, setDifficultyFilter] = useState<string | null>(null);
-  const [monthFilter, setMonthFilter] = useState<number | null>(null);
-  const [certFilter, setCertFilter] = useState<CertCategory | null>(null);
-  const [organizerFilter, setOrganizerFilter] = useState<string | null>(() => {
-    if (typeof window === 'undefined') return null;
-    return new URLSearchParams(window.location.search).get('organizer');
-  });
-  const [isOrganizerView, setIsOrganizerView] = useState(false);
-  const [myOrganizerClubId, setMyOrganizerClubId] = useState<string | null>(null);
-  const { isInterested, toggle: toggleFavorite } = useInterestedBrevets();
 
+  // ── Filters — initial values come from the URL so a filtered list can be shared ──
+  const [filter, setFilter] = useState<string | null>(() => {
+    const v = sp.get('dist');
+    return v && DIST_VALUES.includes(v) ? v : null;
+  });
+  const [search, setSearch] = useState(() => sp.get('q') ?? '');
+  const [yearFilter, setYearFilter] = useState<number | null>(() => {
+    const v = sp.get('year');
+    if (v === 'all') return null;
+    const y = v ? parseInt(v) : NaN;
+    return yearOptions.includes(y) ? y : nowYear;
+  });
+  const [difficultyFilter, setDifficultyFilter] = useState<string | null>(() =>
+    DIFF_KEYS[sp.get('diff') ?? ''] ?? null);
+  const [monthFilter, setMonthFilter] = useState<number | null>(() => {
+    const v = sp.get('month');
+    if (v === 'next') return MONTH_NEXT;
+    const m = v ? parseInt(v) : NaN;
+    return m >= 1 && m <= 12 ? m : null;
+  });
+  const [certFilter, setCertFilter] = useState<CertCategory | null>(() => {
+    const v = sp.get('cert') as CertCategory | null;
+    return v && CERT_VALUES.includes(v) ? v : null;
+  });
+  const [organizerFilter, setOrganizerFilter] = useState<string | null>(() => sp.get('organizer'));
+  const [isOrganizerView, setIsOrganizerView] = useState(() => !!sp.get('organizer'));
+
+  // ── View + «Έως» window, remembered on this device like the app does ──
+  const [view, setView] = useLocalPref<BrevetView>('brevets_view', 'cards', BREVET_VIEWS);
+  const [nextDaysPref, setNextDaysPref] = useLocalPref('brevets_next_days', '14', NEXT_WINDOWS);
+  const nextDays = parseInt(nextDaysPref);
+  const [nextMenuOpen, setNextMenuOpen] = useState(false);
+  const nextMenuRef = useRef<HTMLDivElement>(null);
+  const [filtersOpen, setFiltersOpen] = useState(false); // mobile only
+
+  // Calendar: shown month (null = default) and the picked week's Monday.
+  const [calMonth, setCalMonth] = useState<number | null>(null);
+  const [calWeek, setCalWeek] = useState<string | null>(null);
+
+  const { canStar, isInterested, toggle: toggleFavorite } = useInterestedBrevets();
+
+  // Mirror the filters into the URL (replaceState: no history entry per click).
   useEffect(() => {
-    if (typeof window === 'undefined') return;
-    const params = new URLSearchParams(window.location.search);
-    const orgId = params.get('organizer');
-    if (orgId) {
-      setIsOrganizerView(true);
-      setMyOrganizerClubId(orgId);
+    const p = new URLSearchParams();
+    if (yearFilter === null) p.set('year', 'all');
+    else if (yearFilter !== nowYear) p.set('year', String(yearFilter));
+    if (monthFilter === MONTH_NEXT) p.set('month', 'next');
+    else if (monthFilter !== null) p.set('month', String(monthFilter));
+    if (filter) p.set('dist', filter);
+    if (difficultyFilter) p.set('diff', diffKeyOf(difficultyFilter) ?? '');
+    if (certFilter) p.set('cert', certFilter);
+    if (organizerFilter) p.set('organizer', organizerFilter);
+    if (search.trim()) p.set('q', search.trim());
+    const qs = p.toString();
+    const url = `${window.location.pathname}${qs ? `?${qs}` : ''}`;
+    if (url !== `${window.location.pathname}${window.location.search}`) {
+      window.history.replaceState(window.history.state, '', url);
     }
-  }, []);
+  }, [yearFilter, monthFilter, filter, difficultyFilter, certFilter, organizerFilter, search, nowYear]);
+
+  // Close the «Έως» menu on an outside click.
+  useEffect(() => {
+    if (!nextMenuOpen) return;
+    const onDown = (e: MouseEvent) => {
+      if (!nextMenuRef.current?.contains(e.target as Node)) setNextMenuOpen(false);
+    };
+    document.addEventListener('mousedown', onDown);
+    return () => document.removeEventListener('mousedown', onDown);
+  }, [nextMenuOpen]);
 
   useEffect(() => {
     let cancelled = false;
@@ -255,6 +324,7 @@ export default function BrevetsPage() {
             entryCost:       parseFloat(extra.entryCost?.toString() ?? '0') || 0,
             hasMedal:        extra.hasMedal === true,
             medalCost:       parseFloat(extra.medalCost?.toString() ?? '0') || 0,
+            closeTimeIso:    extra.closeTimeIso?.toString() ?? '',
           });
         });
 
@@ -277,30 +347,79 @@ export default function BrevetsPage() {
     return () => { cancelled = true; };
   }, [yearFilter]);
 
+  const q = search.trim().toLowerCase();
+  // Every filter except year and month / «Έως» (the calendar picks those itself).
+  const matchesBase = (b: Brevet) =>
+    (filter === null || distanceBucket(b.distance) === filter) &&
+    (difficultyFilter === null || b.difficultyLabel === difficultyFilter) &&
+    (certFilter === null || certCategory(b) === certFilter) &&
+    (organizerFilter === null || b.organizerId === organizerFilter) &&
+    (q === '' ||
+      b.title.toLowerCase().includes(q) ||
+      b.start.toLowerCase().includes(q) ||
+      b.organizer.toLowerCase().includes(q));
+
   const filtered = brevets.filter((b) => {
-    const matchDist      = filter === null || distanceBucket(b.distance) === filter;
-    const matchYear      = yearFilter === null || new Date(b.date).getFullYear() === yearFilter;
-    const matchMonth     = monthFilter === null || new Date(b.date).getMonth() + 1 === monthFilter;
-    const matchDiff      = difficultyFilter === null || b.difficultyLabel === difficultyFilter;
-    const matchCert      = certFilter === null || certCategory(b) === certFilter;
-    const matchOrganizer = organizerFilter === null || b.organizerId === organizerFilter;
-    const matchSearch    = search === '' ||
-      b.title.toLowerCase().includes(search.toLowerCase()) ||
-      b.start.toLowerCase().includes(search.toLowerCase()) ||
-      b.organizer.toLowerCase().includes(search.toLowerCase());
-    return matchDist && matchYear && matchMonth && matchDiff && matchCert && matchOrganizer && matchSearch;
+    const matchYear  = yearFilter === null || new Date(b.date).getFullYear() === yearFilter;
+    const matchMonth = monthFilter === null
+      || (monthFilter === MONTH_NEXT ? inNextDays(b, nextDays) : new Date(b.date).getMonth() + 1 === monthFilter);
+    return matchYear && matchMonth && matchesBase(b);
   });
+
+  // ── Calendar ──
+  const isCalendar = view === 'calendar';
+  const calYear = yearFilter ?? nowYear;
+  const calSeason = brevets.filter((b) => b.date && new Date(b.date).getFullYear() === calYear && matchesBase(b));
+  // Default month: the «Μήνας» filter's, else this month (current season),
+  // else the season's first brevet month.
+  const calMonthShown = calMonth
+    ?? (monthFilter !== null && monthFilter >= 1 ? monthFilter
+      : calYear === nowYear ? new Date().getMonth() + 1
+      : calSeason.length ? new Date(calSeason[0].date).getMonth() + 1 : 1);
+  const calMonthCount = calSeason.filter((b) => new Date(b.date).getMonth() + 1 === calMonthShown).length;
+  const canCalPrev = calMonthShown > 1 || calYear > minYear;
+  const canCalNext = calMonthShown < 12 || calYear < maxYear;
+
+  // Past December / before January the calendar rolls into the next / previous season.
+  function shiftCalMonth(delta: 1 | -1) {
+    const next = calMonthShown + delta;
+    if (next > 12) {
+      if (calYear >= maxYear) return;
+      setYearFilter(calYear + 1);
+      setCalMonth(1);
+    } else if (next < 1) {
+      if (calYear <= minYear) return;
+      setYearFilter(calYear - 1);
+      setCalMonth(12);
+    } else {
+      setCalMonth(next);
+    }
+    setCalWeek(null);
+  }
+
+  function pickNextDays(days: (typeof NEXT_WINDOWS)[number]) {
+    setNextDaysPref(days);
+    setMonthFilter(MONTH_NEXT);
+    // «Έως» is about the coming days, so it always looks at this season.
+    setYearFilter(nowYear);
+    setNextMenuOpen(false);
+  }
+
+  const activeFilterCount = [filter, difficultyFilter, monthFilter, certFilter].filter((v) => v !== null).length;
 
   const hasCoOrg = (b: Brevet) =>
     b.coOrganizerId && b.coOrganizerId !== '' && b.coOrganizerId !== '0';
 
   const enabled = usePageEnabled('brevets');
-  if (enabled === null) return (
-    <div className="min-h-screen bg-[#0A1628] flex items-center justify-center">
-      <div className="w-8 h-8 border-2 border-cyan-500 border-t-transparent rounded-full animate-spin" />
-    </div>
-  );
+  if (enabled === null) return pageSpinner;
   if (enabled === false) return <ComingSoon label="Brevets" />;
+
+  const star = { canStar, isStarred: isInterested, onToggleStar: toggleFavorite };
+  // Controls select/filter → 8px corners; status labels stay pills (app convention).
+  const chip = (on: boolean) =>
+    `px-3 py-2 rounded-lg text-xs font-bold transition-colors border ${
+      on ? 'bg-cyan-500 text-black border-transparent'
+         : 'bg-white/5 text-white/60 hover:text-white border-white/10'}`;
 
   return (
     <div className="min-h-screen bg-[#0A1628] px-6 py-12">
@@ -468,44 +587,60 @@ export default function BrevetsPage() {
         </div>
 
         {/* ── FILTERS ── */}
-        <div className="flex flex-col gap-4 mb-8">
+        <div className="flex flex-col gap-4 mb-6">
 
-          <div className="flex flex-col sm:flex-row gap-4">
+          <div className="flex flex-col sm:flex-row gap-3 sm:gap-4">
             <input
               type="text"
               placeholder={t('searchPlaceholder')}
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               className="flex-1 bg-white/5 border border-white/10 text-white
-                placeholder-white/30 rounded-xl px-4 py-3 text-sm
+                placeholder-white/30 rounded-lg px-4 py-3 text-sm
                 focus:outline-none focus:border-cyan-500/50"
             />
-            <select
-              value={yearFilter ?? ''}
-              onChange={(e) => setYearFilter(parseInt(e.target.value) || null)}
-              className="bg-white/5 border border-white/10 text-white rounded-xl
-                px-4 py-3 text-sm focus:outline-none focus:border-cyan-500/50"
-              style={{ colorScheme: 'dark' }}
-            >
-              <option value="" style={{ background: '#0A1628', color: '#fff' }}>{t('yearAll')}</option>
-              {yearOptions.map((y) => (
-                <option key={y} value={y} style={{ background: '#0A1628', color: '#fff' }}>{y}</option>
-              ))}
-            </select>
+            <div className="flex gap-3">
+              <select
+                value={yearFilter ?? ''}
+                onChange={(e) => { setYearFilter(parseInt(e.target.value) || null); setCalWeek(null); }}
+                className="flex-1 sm:flex-none bg-white/5 border border-white/10 text-white rounded-lg
+                  px-4 py-3 text-sm focus:outline-none focus:border-cyan-500/50"
+                style={{ colorScheme: 'dark' }}
+              >
+                <option value="" style={{ background: '#0A1628', color: '#fff' }}>{t('yearAll')}</option>
+                {yearOptions.map((y) => (
+                  <option key={y} value={y} style={{ background: '#0A1628', color: '#fff' }}>{y}</option>
+                ))}
+              </select>
+              {/* Mobile: the filter rows fold away behind this button */}
+              <button
+                type="button"
+                onClick={() => setFiltersOpen((o) => !o)}
+                aria-expanded={filtersOpen}
+                className={`sm:hidden flex items-center gap-2 px-4 py-3 rounded-lg text-sm font-bold border transition-colors ${
+                  filtersOpen || activeFilterCount > 0
+                    ? 'bg-cyan-500/15 border-cyan-500/50 text-cyan-300'
+                    : 'bg-white/5 border-white/10 text-white/70'}`}
+              >
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
+                  <path d="M3 5h18M6 12h12M10 19h4" />
+                </svg>
+                {t('filtersButton')}
+                {activeFilterCount > 0 && (
+                  <span className="min-w-5 h-5 px-1.5 rounded-full bg-cyan-500 text-black text-[11px] leading-5 text-center">
+                    {activeFilterCount}
+                  </span>
+                )}
+              </button>
+            </div>
           </div>
+
+          <div className={`${filtersOpen ? 'flex' : 'hidden'} sm:flex flex-col gap-4`}>
 
           <div className="flex gap-2 flex-wrap items-center">
             <span className="text-white/30 text-xs w-16">{t('distanceLabel')}</span>
-            {[null, '<200', '200', '300', '400', '600', '1000', '1000+'].map((d) => (
-              <button
-                key={d ?? 'all'}
-                onClick={() => setFilter(d)}
-                className={`px-4 py-2 rounded-full text-sm font-bold transition-colors ${
-                  filter === d
-                    ? 'bg-cyan-500 text-black'
-                    : 'bg-white/5 text-white/60 hover:text-white border border-white/10'
-                }`}
-              >
+            {[null, ...DIST_VALUES].map((d) => (
+              <button key={d ?? 'all'} onClick={() => setFilter(d)} className={chip(filter === d)}>
                 {d === null ? t('all') : `${d}km`}
               </button>
             ))}
@@ -524,7 +659,7 @@ export default function BrevetsPage() {
               <button
                 key={d.display}
                 onClick={() => setDifficultyFilter(d.label)}
-                className={`px-3 py-2 rounded-full text-xs font-bold transition-colors border ${
+                className={`px-3 py-2 rounded-lg text-xs font-bold transition-colors border ${
                   difficultyFilter === d.label
                     ? 'border-transparent text-white'
                     : 'bg-white/5 text-white/60 hover:text-white border-white/10'
@@ -536,20 +671,60 @@ export default function BrevetsPage() {
             ))}
           </div>
 
-          <div className="flex gap-2 flex-wrap items-center">
+          {/* Month + «Έως» — the calendar picks its own month, so they rest dimmed there */}
+          <div
+            className={`flex gap-2 flex-wrap items-center transition-opacity ${isCalendar ? 'opacity-35 pointer-events-none' : ''}`}
+            aria-disabled={isCalendar}
+          >
             <span className="text-white/30 text-xs w-16">{t('monthLabel')}</span>
+            <div ref={nextMenuRef} className="relative">
+              <button
+                type="button"
+                onClick={() => setNextMenuOpen((o) => !o)}
+                aria-haspopup="menu"
+                aria-expanded={nextMenuOpen}
+                className={`flex items-center gap-1 pl-3 pr-2 py-2 rounded-lg text-xs border transition-colors ${
+                  monthFilter === MONTH_NEXT
+                    ? 'font-bold text-white border-red-400'
+                    : 'bg-white/5 text-white/60 hover:text-white border-white/10'}`}
+                style={monthFilter === MONTH_NEXT ? { background: 'rgba(253,42,0,0.79)' } : undefined}
+              >
+                {t('nextChip', { days: nextDays })}
+                <span aria-hidden className="text-[10px]">▾</span>
+              </button>
+              {nextMenuOpen && (
+                <div
+                  role="menu"
+                  className="absolute left-0 top-full mt-1 z-30 min-w-[210px] rounded-lg border border-white/10
+                    bg-[#0D2846] shadow-xl shadow-black/40 py-1"
+                >
+                  <p className="px-3 py-1.5 text-[11px] text-white/50">{t('nextRunningNote')}</p>
+                  {NEXT_WINDOWS.map((d) => {
+                    const on = monthFilter === MONTH_NEXT && nextDaysPref === d;
+                    return (
+                      <button
+                        key={d}
+                        type="button"
+                        role="menuitemradio"
+                        aria-checked={on}
+                        onClick={() => pickNextDays(d)}
+                        className={`w-full text-left px-3 py-2 text-sm hover:bg-white/5 ${on ? 'text-cyan-300 font-bold' : 'text-white/80'}`}
+                      >
+                        {t('nextDaysOption', { days: d })}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
             {[
               { value: null, label: t('monthAll') },
               ...t.raw('months').map((label: string, i: number) => ({ value: i + 1, label })),
             ].map((m) => (
               <button
                 key={m.label}
-                onClick={() => setMonthFilter(m.value)}
-                className={`px-3 py-2 rounded-full text-xs font-bold transition-colors ${
-                  monthFilter === m.value
-                    ? 'bg-cyan-500 text-black'
-                    : 'bg-white/5 text-white/60 hover:text-white border border-white/10'
-                }`}
+                onClick={() => { setMonthFilter(m.value); setCalMonth(null); }}
+                className={chip(monthFilter === m.value)}
               >
                 {m.label}
               </button>
@@ -569,7 +744,6 @@ export default function BrevetsPage() {
                 onClick={() => {
                   setIsOrganizerView(false);
                   setOrganizerFilter(null);
-                  window.history.replaceState({}, '', '/brevets');
                 }}
                 className="text-xs text-purple-300 hover:text-white
                   border border-purple-400/30 hover:border-purple-400
@@ -584,12 +758,7 @@ export default function BrevetsPage() {
               <div className="flex gap-2">
                 <button
                   onClick={() => setCertFilter(null)}
-                  className={`flex-shrink-0 px-3 py-1.5 rounded-full text-xs font-bold
-                    transition-colors border ${
-                    certFilter === null
-                      ? 'bg-cyan-500 text-black border-transparent'
-                      : 'bg-white/5 text-white/60 hover:text-white border-white/10'
-                  }`}
+                  className={`flex-shrink-0 ${chip(certFilter === null)}`}
                 >
                   {t('all')}
                 </button>
@@ -604,6 +773,7 @@ export default function BrevetsPage() {
                       key={c.value}
                       onClick={() => setCertFilter(isSelected ? null : c.value)}
                       title={c.label}
+                      aria-pressed={isSelected}
                       className={`flex-shrink-0 w-14 h-14 rounded-full transition-all border-2 overflow-hidden ${
                         isSelected
                           ? 'border-cyan-500 scale-110 shadow-lg shadow-cyan-500/30'
@@ -625,13 +795,26 @@ export default function BrevetsPage() {
             </div>
           )}
 
+          </div>
         </div>
 
-        {!loading && (
-          <p className="text-white/50 text-sm mb-4">
-            {t('brevetsCountFiltered', { filtered: filtered.length, total: brevets.length })}
+        {/* ── COUNT + VIEW SWITCH ── */}
+        <div className="flex items-center justify-between gap-3 mb-4">
+          <p className="text-white/50 text-sm">
+            {!loading && t('brevetsCountFiltered', {
+              filtered: isCalendar ? calMonthCount : filtered.length,
+              total: brevets.length,
+            })}
           </p>
-        )}
+          <ViewSwitch
+            value={view}
+            onChange={(v) => {
+              // The calendar always shows one season.
+              if (v === 'calendar' && yearFilter === null) setYearFilter(nowYear);
+              setView(v);
+            }}
+          />
+        </div>
 
         {/* ── CONTENT ── */}
         {loading ? (
@@ -642,10 +825,25 @@ export default function BrevetsPage() {
               <p className="text-white/50 text-sm">{t('loadingText')}</p>
             </div>
           </div>
+        ) : isCalendar ? (
+          <BrevetCalendar
+            season={calSeason}
+            year={calYear}
+            month={calMonthShown}
+            selectedWeek={calWeek}
+            onSelectWeek={setCalWeek}
+            onShift={shiftCalMonth}
+            canPrev={canCalPrev}
+            canNext={canCalNext}
+            locale={dateLocale}
+            {...star}
+          />
         ) : filtered.length === 0 ? (
           <div className="text-center py-24">
             <p className="text-white/30 text-lg">{t('noneFound')}</p>
           </div>
+        ) : view === 'compact' ? (
+          <CompactBrevetList brevets={filtered} locale={dateLocale} {...star} />
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             {filtered.map((b) => (

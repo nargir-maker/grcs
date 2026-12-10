@@ -151,7 +151,19 @@
     "loadingText": "Φόρτωση brevets...",
     "noneFound": "Δεν βρέθηκαν brevets",
     "brevetsCount": "{count} brevets",
-    "brevetsCountFiltered": "{filtered} από {total} brevets"
+    "brevetsCountFiltered": "{filtered} από {total} brevets",
+    "filtersButton": "Φίλτρα",
+    "nextChip": "Έως · {days}ημ.",
+    "nextDaysOption": "Επόμενες {days} ημέρες",
+    "nextRunningNote": "Όσα είναι σε εξέλιξη φαίνονται πάντα",
+    "viewCards": "Κάρτες",
+    "viewCompact": "Συμπαγής λίστα",
+    "viewCalendar": "Ημερολόγιο",
+    "calNoneWeek": "Κανένα brevet αυτή την εβδομάδα",
+    "calPrevMonth": "Προηγούμενος μήνας",
+    "calNextMonth": "Επόμενος μήνας",
+    "starAdd": "Προσθήκη στα αγαπημένα",
+    "starRemove": "Αφαίρεση από αγαπημένα"
   },
   "brevetDetail": {
     "loadingWeather": "Φόρτωση καιρού...",

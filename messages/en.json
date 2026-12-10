@@ -151,7 +151,19 @@
     "loadingText": "Loading brevets...",
     "noneFound": "No brevets found",
     "brevetsCount": "{count} brevets",
-    "brevetsCountFiltered": "{filtered} of {total} brevets"
+    "brevetsCountFiltered": "{filtered} of {total} brevets",
+    "filtersButton": "Filters",
+    "nextChip": "Next · {days}d",
+    "nextDaysOption": "Next {days} days",
+    "nextRunningNote": "Brevets in progress are always shown",
+    "viewCards": "Cards",
+    "viewCompact": "Compact list",
+    "viewCalendar": "Calendar",
+    "calNoneWeek": "No brevets this week",
+    "calPrevMonth": "Previous month",
+    "calNextMonth": "Next month",
+    "starAdd": "Add to favourites",
+    "starRemove": "Remove from favourites"
   },
   "brevetDetail": {
     "loadingWeather": "Loading weather...",

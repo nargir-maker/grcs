@@ -73,6 +73,8 @@ export function useInterestedBrevets() {
   }, [email, interestedIds, session]);
 
   return {
+    /** True when signed in, i.e. the users/{doc}.interestedBrevetIds can be resolved. */
+    canStar: !!email,
     isInterested: (id: string) => interestedIds.has(id),
     toggle,
   };
