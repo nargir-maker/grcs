@@ -35,7 +35,8 @@ export default function VideoOrImage({ videoSrc, imageSrc, minHeight = 260 }: Pr
           className="absolute inset-0 transition-opacity duration-700"
           style={{
             opacity: showImage ? 1 : 0,
-            backgroundImage: `url(${imageSrc})`,
+            // Only a fallback for a failed video — don't download it otherwise.
+            backgroundImage: showImage ? `url(${imageSrc})` : undefined,
             backgroundSize: 'cover',
             backgroundPosition: 'center',
             backgroundRepeat: 'no-repeat',

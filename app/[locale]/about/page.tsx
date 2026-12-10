@@ -49,7 +49,7 @@ export default async function AboutPage({
 
             <VideoOrImage
               videoSrc="/grc_clip.mp4"
-              imageSrc="/grc-coin.png"
+              imageSrc="/grc-coin.webp"
               minHeight={260}
             />
 
@@ -100,7 +100,7 @@ export default async function AboutPage({
 
             <VideoOrImage
               videoSrc="/grc_group.mp4"
-              imageSrc="/bg10.png"
+              imageSrc="/bg10.webp"
               minHeight={280}
             />
 
@@ -132,7 +132,7 @@ export default async function AboutPage({
             <div
               className="rounded-xl border border-white/10 overflow-hidden mb-6"
               style={{
-                backgroundImage: 'url(/bg11.png)',
+                backgroundImage: 'url(/bg11.webp)',
                 backgroundSize: 'cover',
                 backgroundPosition: 'center',
                 backgroundRepeat: 'no-repeat',
@@ -229,7 +229,7 @@ export default async function AboutPage({
             <div
               className="rounded-xl border border-white/10 overflow-hidden mb-6"
               style={{
-                backgroundImage: 'url(/bg12.png)',
+                backgroundImage: 'url(/bg12.webp)',
                 backgroundSize: 'cover',
                 backgroundPosition: 'center',
                 backgroundRepeat: 'no-repeat',

@@ -742,7 +742,7 @@ export default function StatisticsPage() {
             >
               {orgLogoId && (
                 <div className="flex justify-center relative z-10">
-                  <img
+                  <img loading="lazy"
                     src={`/logos/${orgLogoId}.png`}
                     alt={dd.type === 'organizer' ? dd.org : ''}
                     className="w-24 h-24 object-contain rounded-full border-2 border-white/10 bg-[#0c1a30] drop-shadow-2xl"

@@ -113,7 +113,7 @@ export default function Home() {
           const q = query(
             collection(db, 'all_brevets'),
             where('info.date', '>=', `${currentYear}-01-01`),
-            where('info.date', '<=', `${currentYear}-12-31`)
+            where('info.date', '<', `${currentYear + 1}-01-01`)
           );
           const snapshot = await getDocs(q);
           const temp: Brevet[] = [];
@@ -237,7 +237,7 @@ export default function Home() {
                     </div>
 
                     <div className="absolute top-2 left-2 z-10">
-                      <img src={b.organizerLogo} alt={b.organizer}
+                      <img loading="lazy" src={b.organizerLogo} alt={b.organizer}
                            className="w-7 h-7 object-contain rounded-full bg-black/30 backdrop-blur-sm"
                            onError={(e) => (e.currentTarget.src = '/logos/000000.png')} />
                     </div>
@@ -267,8 +267,9 @@ export default function Home() {
       {/* HERO (παραμένει ίδιο) */}
       <section className="relative w-full h-screen flex items-center justify-center overflow-hidden">
         <video key={heroIndex} autoPlay muted loop playsInline poster={HERO_VIDEOS[heroIndex].poster} className="absolute inset-0 w-full h-full object-cover">
-          <source src={HERO_VIDEOS[heroIndex].webm} type="video/webm" />
+          {/* mp4 first: every browser plays it and it is 2–3× smaller than the webm */}
           <source src={HERO_VIDEOS[heroIndex].mp4} type="video/mp4" />
+          <source src={HERO_VIDEOS[heroIndex].webm} type="video/webm" />
         </video>
         <div className="absolute inset-0 bg-gradient-to-b from-[#0A1628]/60 via-[#0A1628]/40 to-[#0A1628]" />
         <div className="absolute inset-0 opacity-[0.03]" style={{ backgroundImage: `url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)'/%3E%3C/svg%3E")`, backgroundRepeat: 'repeat', backgroundSize: '128px' }} />
@@ -386,7 +387,7 @@ export default function Home() {
                     aria-label={link.alt}
                     className="relative flex-shrink-0 w-64 h-36 transition-transform duration-300 hover:scale-105 flex items-center justify-center"
                   >
-                    <img
+                    <img loading="lazy"
                       src={`/logos/${link.logo}`}
                       alt={link.alt}
                       className="max-w-full max-h-full object-contain"

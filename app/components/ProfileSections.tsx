@@ -235,7 +235,7 @@ function MedalTile({ src, label, sublabel, dimmed = false }: {
       filter: dimmed ? 'grayscale(100%)' : 'none',
       transition: 'opacity 0.2s',
     }}>
-      <img
+      <img loading="lazy"
         src={src}
         alt={label}
         style={{ height: 130, width: 130, objectFit: 'contain' }}
@@ -265,7 +265,7 @@ function AwardTile({ src, label, current, target }: {
       filter: done ? 'none' : 'grayscale(80%)',
     }}>
       <div style={{ position: 'relative' }}>
-        <img
+        <img loading="lazy"
           src={src}
           alt={label}
           style={{ height: 130, width: 130, objectFit: 'contain' }}
@@ -464,7 +464,7 @@ export function NextGoalCard({ member, activeClub = 'ALL' }: { member: MemberPro
         <>
           <div style={{ height: 1, background: 'rgba(255,255,255,0.12)', margin: '12px 0' }} />
           <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-            <img
+            <img loading="lazy"
               src={img(nextMedal[1])}
               alt=""
               style={{ width: 46, height: 46, objectFit: 'contain', opacity: 0.85, flexShrink: 0 }}
@@ -686,7 +686,7 @@ export function Epiteugmata({ member }: { member: MemberProfile }) {
             display: 'flex', flexDirection: 'column', alignItems: 'center',
             gap: 10, minWidth: 130,
           }}>
-            <img
+            <img loading="lazy"
               src={b.src}
               alt={b.label}
               style={{ height: 130, width: 130, objectFit: 'contain' }}

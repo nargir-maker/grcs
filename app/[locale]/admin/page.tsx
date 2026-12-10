@@ -124,7 +124,7 @@ export default function AdminPage() {
         query(
           collection(db, 'all_brevets'),
           where('info.date', '>=', `${year}-01-01`),
-          where('info.date', '<=', `${year}-12-31`)
+          where('info.date', '<', `${year + 1}-01-01`)
         )
       );
       setBrevetCount(brevetsSnap.size);

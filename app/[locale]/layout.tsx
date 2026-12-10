@@ -37,7 +37,7 @@ export async function generateMetadata({
       siteName: 'GRC Platform',
       locale: isEl ? 'el_GR' : 'en_US',
       type: 'website',
-      images: [{ url: '/grc-logo.png', width: 512, height: 512, alt: 'GRC Logo' }],
+      images: [{ url: '/grc-logo.png', width: 512, height: 491, alt: 'GRC Logo' }],
     },
     twitter: {
       card: 'summary',

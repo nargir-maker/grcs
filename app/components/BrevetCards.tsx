@@ -260,7 +260,7 @@ function FinishBadge({ rt }: { rt: string; isLRM?: boolean }) {
 function AcpStamp({ code }: { code: string }) {
   return (
     <div style={{ transform:'rotate(-11deg)', textAlign:'center' }}>
-      <img src={logo('acp_hom.png')} alt="ACP" style={{ height:80, objectFit:'contain', display:'block', margin:'0 auto' }} />
+      <img loading="lazy" src={logo('acp_hom.png')} alt="ACP" style={{ height:80, objectFit:'contain', display:'block', margin:'0 auto' }} />
       {!isEmpty(code) && (
         <div style={{ fontSize:8, fontWeight:700, color:'#1a3a7a', fontFamily:'Courier New', marginTop:2 }}>{code}</div>
       )}
@@ -273,7 +273,7 @@ function HarStamp({ code }: { code: string }) {
   return (
     <div style={{ transform:'rotate(-9deg)', textAlign:'center' }}>
       {/* The Flutter app uses colorBlendMode.srcIn with Color(0xFF0D47A1) — we replicate with CSS filter */}
-      <img
+      <img loading="lazy"
         src={logo('har_stamp390.png')}
         alt="HAR"
         style={{ height:72, width:72, objectFit:'contain', display:'block', margin:'0 auto',
@@ -291,7 +291,7 @@ function HarStamp({ code }: { code: string }) {
 function LrmStamp() {
   return (
     <div style={{ transform:'rotate(-6deg)', textAlign:'center' }}>
-      <img src={logo('lrm_stamp.png')} alt="LRM" style={{ height:36, objectFit:'contain', display:'block', margin:'0 auto' }} />
+      <img loading="lazy" src={logo('lrm_stamp.png')} alt="LRM" style={{ height:36, objectFit:'contain', display:'block', margin:'0 auto' }} />
       <div style={{ fontSize:7, fontWeight:900, color:'#7e22ce', letterSpacing:1 }}>LRM HOMOLOGATION</div>
     </div>
   );
@@ -341,7 +341,7 @@ function BrmCard({ e }: { e: BrevetEvent }) {
 
       {/* ── Organizer row: logo left + name right ── */}
       <div style={{ padding:'10px 12px 0', display:'flex', alignItems:'center', gap:10, flexShrink:0 }}>
-        <img
+        <img loading="lazy"
           src={resolveOrgLogo(e.og)}
           alt={e.og}
           style={{ height:58, maxWidth:72, objectFit:'contain', flexShrink:0 }}
@@ -407,12 +407,12 @@ function BrmCard({ e }: { e: BrevetEvent }) {
           </div>
         )}
         <div style={{ display:'flex', alignItems:'center', justifyContent:'space-between' }}>
-          <img src={logo('Lepote_logo.png')} alt="Lepote" style={{ height:42, objectFit:'contain' }}
+          <img loading="lazy" src={logo('Lepote_logo.png')} alt="Lepote" style={{ height:42, objectFit:'contain' }}
                onError={(ev) => { (ev.target as HTMLImageElement).style.display='none'; }} />
           {isLRM ? <LrmStamp /> : (acpOk || harOk) ? (
             harOk && !acpOk ? <HarStamp code={e.har} /> : <AcpStamp code={e.acp} />
           ) : <div style={{ width:60 }} />}
-          <img
+          <img loading="lazy"
             src={logo(isLRM ? 'lrm_logo.png' : 'LogoAudax-2022.png')}
             alt="Audax"
             style={{ height:52, objectFit:'contain' }}
@@ -433,7 +433,7 @@ function PbpCard({ e }: { e: BrevetEvent }) {
 
       {/* Watermark */}
       <div style={{ position:'absolute', inset:0, display:'flex', alignItems:'center', justifyContent:'center', pointerEvents:'none', overflow:'hidden' }}>
-        <img
+        <img loading="lazy"
           src={logo('PBP_logo_trans.png')}
           alt=""
           style={{ height:200, objectFit:'contain', opacity:0.18 }}
@@ -518,7 +518,7 @@ function HarCard({ e }: { e: BrevetEvent }) {
 
       {/* HAR logo + organizer name row */}
       <div style={{ display:'flex', alignItems:'center', gap:10, padding:'12px 12px 4px', flexShrink:0 }}>
-        <img
+        <img loading="lazy"
           src={logo('har_logo3.png')}
           alt="HAR"
           style={{ height:72, maxWidth:80, objectFit:'contain', flexShrink:0 }}
@@ -583,7 +583,7 @@ function DualCard({ e }: { e: BrevetEvent }) {
       <div style={{ flex:1, padding:'0 12px', display:'flex', flexDirection:'column' }}>
         {/* Organizer: logo left + name right */}
         <div style={{ display:'flex', alignItems:'center', gap:10, padding:'8px 0 4px', flexShrink:0 }}>
-          <img
+          <img loading="lazy"
             src={tint === 'acp' ? resolveOrgLogo(e.og) : logo('har_logo3.png')}
             alt={tint}
             style={{ height:52, maxWidth:68, objectFit:'contain', flexShrink:0 }}
@@ -693,7 +693,7 @@ function FlecheCard({ e }: { e: BrevetEvent }) {
 
       {/* Header */}
       <div style={{ background:'rgba(255,245,157,0.6)', padding:'8px 12px', display:'flex', alignItems:'center', justifyContent:'space-between', borderBottom:'1px solid rgba(200,160,0,0.2)', flexShrink:0 }}>
-        <img
+        <img loading="lazy"
           src={logo('LogoAudax-2022.png')}
           alt="Audax"
           style={{ height:44, objectFit:'contain' }}
@@ -713,7 +713,7 @@ function FlecheCard({ e }: { e: BrevetEvent }) {
       {/* Body */}
       <div style={{ flex:1, padding:'10px 12px', display:'flex', flexDirection:'column', gap:6 }}>
         <div style={{ display:'flex', alignItems:'flex-start', gap:12 }}>
-          <img
+          <img loading="lazy"
             src={logo('fleche_medal.png')}
             alt="medal"
             style={{ height:100, objectFit:'contain', flexShrink:0 }}
@@ -755,7 +755,7 @@ function SreCard({ e }: { e: BrevetEvent }) {
 
       {/* Header row: SRe logo + title */}
       <div style={{ padding:'10px 12px', display:'flex', alignItems:'center', justifyContent:'space-between', flexShrink:0, background:'rgba(150,40,180,0.1)' }}>
-        <img
+        <img loading="lazy"
           src={logo('sre_logo.png')}
           alt="SRe"
           style={{ height:90, objectFit:'contain' }}
@@ -776,7 +776,7 @@ function SreCard({ e }: { e: BrevetEvent }) {
 
       {/* Organizer */}
       <div style={{ padding:'8px 12px', display:'flex', alignItems:'center', gap:8, flexShrink:0 }}>
-        <img
+        <img loading="lazy"
           src={resolveOrgLogo(e.og)}
           alt={e.og}
           style={{ height:44, objectFit:'contain' }}
@@ -816,7 +816,7 @@ function SreCard({ e }: { e: BrevetEvent }) {
         </div>
 
         {/* Medal */}
-        <img
+        <img loading="lazy"
           src={logo('sre_medal2.png')}
           alt="medal"
           style={{ height:110, objectFit:'contain', flexShrink:0, alignSelf:'center' }}
@@ -849,7 +849,7 @@ function AnniversaryCard({ e }: { e: BrevetEvent }) {
 
         <div style={{ color:'#1a237e', fontSize:20, fontWeight:900, letterSpacing:3 }}>CENTENAIRE</div>
 
-        <img
+        <img loading="lazy"
           src={logo(`${cleanDist}-100YEARS.png`)}
           alt={`${cleanDist}km`}
           style={{ height:80, objectFit:'contain' }}

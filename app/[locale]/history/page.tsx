@@ -359,7 +359,7 @@ export default function HistoryPage() {
                         <span className="text-white/25 text-[10px]">{t('ridersCount', { count: ev.participants.length })}</span>
                       </div>
                       {ev.organizerId
-                        ? <img src={`/logos/${ev.organizerId}.png`} alt="" className="w-7 h-7 object-contain"
+                        ? <img loading="lazy" src={`/logos/${ev.organizerId}.png`} alt="" className="w-7 h-7 object-contain"
                             style={{ opacity: isSel ? 1 : 0.5 }}
                             onError={e => { (e.target as HTMLImageElement).style.display = 'none'; }} />
                         : <div className="w-7" />}
@@ -380,7 +380,7 @@ export default function HistoryPage() {
                       <div className="bg-white/[0.035] border-b border-white/10 px-6 py-6 text-center">
                         {ev.organizerId && (
                           <div className="flex justify-center mb-4">
-                            <img src={`/logos/${ev.organizerId}.png`} alt={ev.organizer}
+                            <img loading="lazy" src={`/logos/${ev.organizerId}.png`} alt={ev.organizer}
                               className="h-14 object-contain"
                               onError={e => { (e.target as HTMLImageElement).style.display = 'none'; }} />
                           </div>

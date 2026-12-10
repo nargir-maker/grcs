@@ -97,7 +97,7 @@ export default function PodiumCarousel({ orgs }: Props) {
                        background: 'rgba(255,255,255,0.06)' }}>
               {logoId ? (
                 // eslint-disable-next-line @next/next/no-img-element
-                <img src={`/logos/${logoId}.png`} alt={org.name}
+                <img loading="lazy" src={`/logos/${logoId}.png`} alt={org.name}
                   className="w-full h-full object-cover"
                   onError={e => { (e.currentTarget as HTMLImageElement).style.display = 'none'; }} />
               ) : (

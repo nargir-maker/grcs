@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { db } from '@/app/lib/firebase';
-import { collection, getDocs } from 'firebase/firestore';
+import { collection, getDocs, query, where } from 'firebase/firestore';
 import { usePageEnabled, ComingSoon } from '@/app/lib/usePageEnabled';
 import BrevetCard from '@/app/components/BrevetCard';
 import { useInterestedBrevets } from '@/app/lib/useInterestedBrevets';
@@ -64,10 +64,11 @@ const scrollStyle = `
 `;
 
 // ── Module-level cache ─────────────────────────────────────────────
-let cachedBrevets: Brevet[] = [];
+// Brevets are cached per year ('all' = every year), so switching year only
+// fetches that year's docs instead of the whole all_brevets collection.
+const cachedBrevets = new Map<string, { data: Brevet[]; ts: number }>();
 let cachedClubs: Record<string, string> = {};
 let cachedLogos: Record<string, string> = {};
-let cacheTimestamp = 0;
 const CACHE_TTL = 10 * 60 * 1000;
 
 interface Brevet {
@@ -171,13 +172,17 @@ export default function BrevetsPage() {
   }, []);
 
   useEffect(() => {
+    let cancelled = false;
+    const cacheKey = yearFilter === null ? 'all' : String(yearFilter);
     async function fetchAll() {
       try {
-        if (cachedBrevets.length > 0 && Date.now() - cacheTimestamp < CACHE_TTL) {
-          setBrevets(cachedBrevets);
+        const hit = cachedBrevets.get(cacheKey);
+        if (hit && Date.now() - hit.ts < CACHE_TTL) {
+          setBrevets(hit.data);
           setLoading(false);
           return;
         }
+        setLoading(true);
 
         if (Object.keys(cachedClubs).length === 0) {
           const clubsSnapshot = await getDocs(collection(db, 'clubs'));
@@ -188,7 +193,19 @@ export default function BrevetsPage() {
           });
         }
 
-        const snapshot = await getDocs(collection(db, 'all_brevets'));
+        // info.date is an ISO string ("2026-05-10T07:00:00+03:00"), so a
+        // string range on it selects one year. Upper bound is the next year's
+        // prefix so that 31 December (e.g. "2026-12-31T…") is included.
+        const snapshot = await getDocs(
+          yearFilter === null
+            ? collection(db, 'all_brevets')
+            : query(
+                collection(db, 'all_brevets'),
+                where('info.date', '>=', `${yearFilter}-01-01`),
+                where('info.date', '<', `${yearFilter + 1}-01-01`),
+              ),
+        );
+        if (cancelled) return;
         const data: Brevet[] = [];
 
         snapshot.forEach((doc) => {
@@ -247,18 +264,18 @@ export default function BrevetsPage() {
           return new Date(a.date).getTime() - new Date(b.date).getTime();
         });
 
-        cachedBrevets  = data;
-        cacheTimestamp = Date.now();
+        cachedBrevets.set(cacheKey, { data, ts: Date.now() });
         setBrevets(data);
 
       } catch (e) {
         console.error('Error fetching data:', e);
       } finally {
-        setLoading(false);
+        if (!cancelled) setLoading(false);
       }
     }
     fetchAll();
-  }, []);
+    return () => { cancelled = true; };
+  }, [yearFilter]);
 
   const filtered = brevets.filter((b) => {
     const matchDist      = filter === null || distanceBucket(b.distance) === filter;
@@ -388,7 +405,7 @@ export default function BrevetsPage() {
 
                         {/* Organizer logo */}
                         <div className="absolute top-2 left-2 z-10">
-                          <img
+                          <img loading="lazy"
                             src={b.organizerLogo}
                             alt={b.organizer}
                             className="w-8 h-8 object-contain rounded-full
@@ -594,7 +611,7 @@ export default function BrevetsPage() {
                       }`}
                       style={{ background: c.bg ?? 'rgba(255,255,255,0.05)' }}
                     >
-                      <img
+                      <img loading="lazy"
                         src={c.logo}
                         alt={c.label}
                         className="w-full h-full object-contain"

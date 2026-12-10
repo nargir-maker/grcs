@@ -162,7 +162,7 @@ export default function BrevetCard({ b, hasCoOrg, isFavorite, onToggleFavorite }
           {/* Left: logo + organizer name */}
           <div className="flex items-center gap-3 min-w-0">
             <div className="relative shrink-0">
-              <img
+              <img loading="lazy"
                 src={hasCoOrg ? '/logos/both.png' : b.organizerLogo}
                 alt={b.organizer}
                 className="w-14 h-14 object-contain rounded-full"
@@ -291,7 +291,7 @@ export default function BrevetCard({ b, hasCoOrg, isFavorite, onToggleFavorite }
               📅 {dateStr}
               {timeStr && <>🕐 {timeStr}</>}
               {isNight && (
-                <img
+                <img loading="lazy"
                   src="/logos/moon.png"
                   alt="Νυχτερινή εκκίνηση"
                   title="Νυχτερινή εκκίνηση"

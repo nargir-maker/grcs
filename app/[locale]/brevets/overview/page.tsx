@@ -730,7 +730,7 @@ export default function BrevetsOverviewPage() {
                   style={{ backgroundColor: 'rgba(10,22,40,0.85)', borderColor: 'rgba(6,182,212,0.4)' }}
                 >
                   <div className="flex items-center gap-2">
-                    <img
+                    <img loading="lazy"
                       src={organizerLogo}
                       alt={organizerName}
                       width={56}
@@ -745,7 +745,7 @@ export default function BrevetsOverviewPage() {
                     </div>
                   </div>
                   <div className="flex items-center gap-2">
-                    <img
+                    <img loading="lazy"
                       src={badge.logo}
                       alt={badge.label}
                       width={56}

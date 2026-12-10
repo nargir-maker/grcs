@@ -68,7 +68,7 @@ export default function AdminBrevetsPage() {
       const snap = await getDocs(query(
         collection(db, 'all_brevets'),
         where('info.date', '>=', `${y}-01-01`),
-        where('info.date', '<=', `${y}-12-31`)
+        where('info.date', '<', `${y + 1}-01-01`)
       ));
       const data: BrevetItem[] = snap.docs.map(d => {
         const info  = d.data().info  ?? {};
