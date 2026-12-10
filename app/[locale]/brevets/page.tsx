@@ -1,6 +1,9 @@
 'use client';
 
-import { Suspense, useEffect, useRef, useState, type RefObject } from 'react';
+import {
+  Suspense, useCallback, useEffect, useRef, useState,
+  type CSSProperties, type ReactNode, type RefObject,
+} from 'react';
 import { useSearchParams } from 'next/navigation';
 import { db } from '@/app/lib/firebase';
 import { collection, getDocs, query, where } from 'firebase/firestore';
@@ -130,17 +133,101 @@ function haversineKm(a: [number, number], b: [number, number]): number {
   return 12742 * Math.asin(Math.sqrt(h));
 }
 
-// Closes a dropdown on a click outside its wrapper (setOpen: a stable state setter).
-function useOutsideClose(ref: RefObject<HTMLElement | null>, open: boolean, setOpen: (open: boolean) => void) {
+// Closes a dropdown on a click outside its wrapper or on Escape (onClose: stable).
+function useOutsideClose(ref: RefObject<HTMLElement | null>, open: boolean, onClose: () => void) {
   useEffect(() => {
     if (!open) return;
     const onDown = (e: MouseEvent) => {
-      if (!ref.current?.contains(e.target as Node)) setOpen(false);
+      if (!ref.current?.contains(e.target as Node)) onClose();
     };
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
     document.addEventListener('mousedown', onDown);
-    return () => document.removeEventListener('mousedown', onDown);
-  }, [ref, open, setOpen]);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDown);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [ref, open, onClose]);
 }
+
+type FilterMenu = 'year' | 'month' | 'dist' | 'diff' | 'region' | 'cert';
+
+// One filter as a compact button: shows its value when set, and opens a panel —
+// anchored under the button on desktop, a bottom sheet on phones.
+function FilterPill({
+  label, title, active, activeClass, activeStyle, open, onToggle, onClose,
+  panelWidth, disabled, children,
+}: {
+  label: ReactNode;
+  title: string;
+  active: boolean;
+  activeClass?: string;
+  activeStyle?: CSSProperties;
+  open: boolean;
+  onToggle: () => void;
+  onClose: () => void;
+  panelWidth: number;
+  disabled?: boolean;
+  children: ReactNode;
+}) {
+  const [alignRight, setAlignRight] = useState(false);
+  const shown = open && !disabled;
+  return (
+    <div className="relative flex-shrink-0">
+      <button
+        type="button"
+        disabled={disabled}
+        title={title}
+        aria-haspopup="dialog"
+        aria-expanded={shown}
+        onClick={(e) => {
+          if (!shown) {
+            // Keep the panel on screen for buttons near the right edge.
+            const r = e.currentTarget.getBoundingClientRect();
+            setAlignRight(r.left + panelWidth > window.innerWidth - 16);
+          }
+          onToggle();
+        }}
+        className={`flex items-center gap-1.5 h-11 pl-3 pr-2.5 rounded-lg text-sm font-bold border whitespace-nowrap
+          transition-colors disabled:opacity-35 disabled:cursor-not-allowed ${
+          active ? (activeClass ?? 'bg-cyan-500 text-black border-transparent')
+          : shown ? 'bg-white/10 text-white border-white/25'
+          : 'bg-white/5 text-white/70 hover:text-white border-white/10'}`}
+        style={active ? activeStyle : undefined}
+      >
+        {label}
+        <span aria-hidden className={`text-[10px] transition-transform ${shown ? 'rotate-180' : ''}`}>▾</span>
+      </button>
+      {shown && (
+        <>
+          <div className="fixed inset-0 z-[60] bg-black/50 sm:hidden" onClick={onClose} aria-hidden />
+          <div
+            role="dialog"
+            aria-label={title}
+            className={`fixed inset-x-0 bottom-0 z-[61] max-h-[75vh] overflow-y-auto rounded-t-2xl border-t border-white/10
+              bg-[#0D2846] p-4 pb-8 shadow-xl shadow-black/40
+              sm:absolute sm:inset-x-auto sm:bottom-auto sm:top-full sm:mt-1 sm:w-[var(--pw)] sm:max-w-[calc(100vw-3rem)]
+              sm:max-h-none sm:overflow-visible sm:rounded-lg sm:border sm:p-3 ${alignRight ? 'sm:right-0' : 'sm:left-0'}`}
+            style={{ '--pw': `${panelWidth}px` } as CSSProperties}
+          >
+            <div className="sm:hidden flex items-center justify-between mb-3">
+              <p className="text-sm font-bold text-white">{title}</p>
+              <button type="button" onClick={onClose} aria-label="✕" className="text-white/60 hover:text-white px-2 text-lg leading-none">
+                ✕
+              </button>
+            </div>
+            {children}
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+// A row in a single-choice panel.
+const optionRow = (on: boolean) =>
+  `w-full flex items-center gap-2 text-left px-3 py-2 rounded-md text-sm transition-colors ${
+    on ? 'bg-cyan-500/15 text-cyan-300 font-bold' : 'text-white/80 hover:bg-white/5'}`;
 
 function certCategory(b: Brevet): CertCategory {
   const certNorm = b.certification.toUpperCase().replace(/\./g, '').trim();
@@ -232,17 +319,18 @@ function BrevetsPageInner() {
   const [nearKm, setNearKm] = useState<number | null>(null);
   const [myPos, setMyPos] = useState<[number, number] | null>(null);
   const [locError, setLocError] = useState<string | null>(null);
-  const [regionMenuOpen, setRegionMenuOpen] = useState(false);
-  const regionMenuRef = useRef<HTMLDivElement>(null);
+  // Which filter panel is open; one at a time.
+  const [openMenu, setOpenMenu] = useState<FilterMenu | null>(null);
+  const filterBarRef = useRef<HTMLDivElement>(null);
+  const closeMenu = useCallback(() => setOpenMenu(null), []);
+  const toggleMenu = (m: FilterMenu) => setOpenMenu((cur) => (cur === m ? null : m));
+  const regionMenuOpen = openMenu === 'region';
   const regionGeo = useRegionGeo(regionFilter.length > 0 || regionMenuOpen);
 
   // ── View + «Έως» window, remembered on this device like the app does ──
   const [view, setView] = useLocalPref<BrevetView>('brevets_view', 'cards', BREVET_VIEWS);
   const [nextDaysPref, setNextDaysPref] = useLocalPref('brevets_next_days', '14', NEXT_WINDOWS);
   const nextDays = parseInt(nextDaysPref);
-  const [nextMenuOpen, setNextMenuOpen] = useState(false);
-  const nextMenuRef = useRef<HTMLDivElement>(null);
-  const [filtersOpen, setFiltersOpen] = useState(false); // mobile only
 
   // Calendar: shown month (null = default) and the picked week's Monday.
   const [calMonth, setCalMonth] = useState<number | null>(null);
@@ -272,8 +360,7 @@ function BrevetsPageInner() {
     }
   }, [yearFilter, monthFilter, filter, difficultyFilter, certFilter, organizerFilter, regionFilter, search, nowYear]);
 
-  useOutsideClose(nextMenuRef, nextMenuOpen, setNextMenuOpen);
-  useOutsideClose(regionMenuRef, regionMenuOpen, setRegionMenuOpen);
+  useOutsideClose(filterBarRef, openMenu !== null, closeMenu);
 
   useEffect(() => {
     let cancelled = false;
@@ -445,7 +532,19 @@ function BrevetsPageInner() {
     setMonthFilter(MONTH_NEXT);
     // «Έως» is about the coming days, so it always looks at this season.
     setYearFilter(nowYear);
-    setNextMenuOpen(false);
+    setOpenMenu(null);
+  }
+
+  function clearFilters() {
+    setFilter(null);
+    setDifficultyFilter(null);
+    setMonthFilter(null);
+    setCalMonth(null);
+    setCertFilter(null);
+    setRegionFilter([]);
+    setNearKm(null);
+    setLocError(null);
+    setOpenMenu(null);
   }
 
   // «Κοντά μου» and the regions are alternatives: picking one clears the other.
@@ -502,6 +601,20 @@ function BrevetsPageInner() {
   if (enabled === false) return <ComingSoon label="Brevets" />;
 
   const star = { canStar, isStarred: isInterested, onToggleStar: toggleFavorite };
+  const monthNames: string[] = t.raw('months');
+  const difficultyOptions = [
+    { label: null,            display: t('difficultyAll'), color: null },
+    { label: 'ΕΥΚΟΛΟ',        display: t('diffEasy'),      color: '#2E7D32' },
+    { label: 'ΜΕΤΡΙΟ',        display: t('diffMedium'),    color: '#F9A825' },
+    { label: 'ΔΥΣΚΟΛΟ',       display: t('diffHard'),      color: '#E65100' },
+    { label: 'ΠΟΛΥ ΔΥΣΚΟΛΟ', display: t('diffVeryHard'),  color: '#D32F2F' },
+    { label: 'ΑΚΡΑΙΟ',        display: t('diffExtreme'),   color: '#6A1B9A' },
+  ];
+  const certOptions = [
+    { value: 'ACP' as const,  logo: '/logos/LogoAudax-2022.png', label: 'ACP',     bg: '#fff' as string | undefined },
+    { value: 'HAR' as const,  logo: '/logos/har_logo3.png',      label: 'HAR',     bg: undefined },
+    { value: 'BOTH' as const, logo: '/logos/both.png',           label: 'ACP+HAR', bg: undefined },
+  ];
   // Controls select/filter → 8px corners; status labels stay pills (app convention).
   const chip = (on: boolean) =>
     `px-3 py-2 rounded-lg text-xs font-bold transition-colors border ${
@@ -673,297 +786,326 @@ function BrevetsPageInner() {
           </Link>
         </div>
 
-        {/* ── FILTERS ── */}
-        <div className="flex flex-col gap-4 mb-6">
+        {/* ── FILTERS — search + one row of dropdown buttons ── */}
+        <div ref={filterBarRef} className="flex flex-col lg:flex-row lg:items-start gap-2 mb-6">
+          <input
+            type="text"
+            placeholder={t('searchPlaceholder')}
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            className="w-full lg:w-auto lg:flex-1 lg:min-w-[220px] h-11 bg-white/5 border border-white/10 text-white
+              placeholder-white/30 rounded-lg px-4 text-sm
+              focus:outline-none focus:border-cyan-500/50"
+          />
 
-          <div className="flex flex-col sm:flex-row gap-3 sm:gap-4">
-            <input
-              type="text"
-              placeholder={t('searchPlaceholder')}
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              className="flex-1 bg-white/5 border border-white/10 text-white
-                placeholder-white/30 rounded-lg px-4 py-3 text-sm
-                focus:outline-none focus:border-cyan-500/50"
-            />
-            <div className="flex gap-3">
-              <select
-                value={yearFilter ?? ''}
-                onChange={(e) => { setYearFilter(parseInt(e.target.value) || null); setCalWeek(null); }}
-                className="flex-1 sm:flex-none bg-white/5 border border-white/10 text-white rounded-lg
-                  px-4 py-3 text-sm focus:outline-none focus:border-cyan-500/50"
-                style={{ colorScheme: 'dark' }}
-              >
-                <option value="" style={{ background: '#0A1628', color: '#fff' }}>{t('yearAll')}</option>
-                {yearOptions.map((y) => (
-                  <option key={y} value={y} style={{ background: '#0A1628', color: '#fff' }}>{y}</option>
+          {/* Phones: one row that scrolls sideways (the panels open as bottom sheets) */}
+          <div className="flex items-center gap-2 overflow-x-auto sm:overflow-visible sm:flex-wrap
+            -mx-6 px-6 sm:mx-0 sm:px-0 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+
+            {/* Year */}
+            <FilterPill
+              label={yearFilter ?? t('yearAll')}
+              title={t('yearLabel')}
+              active
+              activeClass="bg-white/5 text-white border-white/20 hover:border-white/40"
+              open={openMenu === 'year'}
+              onToggle={() => toggleMenu('year')}
+              onClose={closeMenu}
+              panelWidth={200}
+            >
+              <div className="flex flex-col gap-0.5">
+                {[null, ...yearOptions].map((y) => (
+                  <button
+                    key={y ?? 'all'}
+                    type="button"
+                    className={optionRow(yearFilter === y)}
+                    onClick={() => { setYearFilter(y); setCalWeek(null); setOpenMenu(null); }}
+                  >
+                    {y ?? t('yearAll')}
+                  </button>
                 ))}
-              </select>
-              {/* Mobile: the filter rows fold away behind this button */}
-              <button
-                type="button"
-                onClick={() => setFiltersOpen((o) => !o)}
-                aria-expanded={filtersOpen}
-                className={`sm:hidden flex items-center gap-2 px-4 py-3 rounded-lg text-sm font-bold border transition-colors ${
-                  filtersOpen || activeFilterCount > 0
-                    ? 'bg-cyan-500/15 border-cyan-500/50 text-cyan-300'
-                    : 'bg-white/5 border-white/10 text-white/70'}`}
-              >
-                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
-                  <path d="M3 5h18M6 12h12M10 19h4" />
-                </svg>
-                {t('filtersButton')}
-                {activeFilterCount > 0 && (
-                  <span className="min-w-5 h-5 px-1.5 rounded-full bg-cyan-500 text-black text-[11px] leading-5 text-center">
-                    {activeFilterCount}
-                  </span>
-                )}
-              </button>
-            </div>
-          </div>
-
-          <div className={`${filtersOpen ? 'flex' : 'hidden'} sm:flex flex-col gap-4`}>
-
-          <div className="flex gap-2 flex-wrap items-center">
-            <span className="text-white/30 text-xs w-16">{t('distanceLabel')}</span>
-            {[null, ...DIST_VALUES].map((d) => (
-              <button key={d ?? 'all'} onClick={() => setFilter(d)} className={chip(filter === d)}>
-                {d === null ? t('all') : `${d}km`}
-              </button>
-            ))}
-          </div>
-
-          <div className="flex gap-2 flex-wrap items-center">
-            <span className="text-white/30 text-xs w-16">{t('difficultyLabel')}</span>
-            {[
-              { label: null,             display: t('difficultyAll'), color: null },
-              { label: 'ΕΥΚΟΛΟ',        display: t('diffEasy'),      color: '#2E7D32' },
-              { label: 'ΜΕΤΡΙΟ',        display: t('diffMedium'),    color: '#F9A825' },
-              { label: 'ΔΥΣΚΟΛΟ',       display: t('diffHard'),      color: '#E65100' },
-              { label: 'ΠΟΛΥ ΔΥΣΚΟΛΟ', display: t('diffVeryHard'),  color: '#D32F2F' },
-              { label: 'ΑΚΡΑΙΟ',        display: t('diffExtreme'),   color: '#6A1B9A' },
-            ].map((d) => (
-              <button
-                key={d.display}
-                onClick={() => setDifficultyFilter(d.label)}
-                className={`px-3 py-2 rounded-lg text-xs font-bold transition-colors border ${
-                  difficultyFilter === d.label
-                    ? 'border-transparent text-white'
-                    : 'bg-white/5 text-white/60 hover:text-white border-white/10'
-                }`}
-                style={difficultyFilter === d.label ? { backgroundColor: d.color ?? '#06b6d4' } : {}}
-              >
-                {d.display}
-              </button>
-            ))}
-          </div>
-
-          {/* Region / «Κοντά μου» — by start point, like the app's chip */}
-          <div className="flex gap-2 flex-wrap items-center">
-            <span className="text-white/30 text-xs w-16">{t('regionLabel')}</span>
-            <div ref={regionMenuRef} className="relative">
-              <button
-                type="button"
-                onClick={() => setRegionMenuOpen((o) => !o)}
-                aria-haspopup="dialog"
-                aria-expanded={regionMenuOpen}
-                className={`flex items-center gap-1 pl-3 pr-2 py-2 rounded-lg text-xs font-bold border transition-colors ${
-                  nearKm !== null ? 'bg-orange-400 text-black border-transparent'
-                  : regionFilter.length > 0 ? 'bg-cyan-500 text-black border-transparent'
-                  : 'bg-white/5 text-white/60 hover:text-white border-white/10'}`}
-              >
-                {regionChipLabel}
-                <span aria-hidden className="text-[10px]">▾</span>
-              </button>
-              {regionMenuOpen && (
-                <div
-                  role="dialog"
-                  aria-label={t('regionLabel')}
-                  className="absolute left-0 top-full mt-1 z-30 w-[340px] max-w-[calc(100vw-3rem)] rounded-lg border
-                    border-white/10 bg-[#0D2846] shadow-xl shadow-black/40 p-3"
-                >
-                  <p className="text-[11px] text-white/50 mb-2">{t('regionSubtitle', { year: yearFilter ?? t('yearAll') })}</p>
-                  <p className="text-xs text-white/70 mb-1.5">{t('nearMe')}</p>
-                  <div className="grid grid-cols-4 gap-1.5 mb-3">
-                    {NEAR_KM.map((km) => (
-                      <button
-                        key={km}
-                        type="button"
-                        aria-pressed={nearKm === km}
-                        onClick={() => pickNear(km)}
-                        className={`py-2 rounded-lg text-xs font-bold border transition-colors ${
-                          nearKm === km ? 'bg-orange-400 text-black border-transparent'
-                          : 'bg-white/5 text-orange-300/80 hover:text-orange-200 border-white/10'}`}
-                      >
-                        {km} km
-                      </button>
-                    ))}
-                  </div>
-                  <p className="text-xs text-white/70 mb-1.5">{t('regionsHeading')}</p>
-                  <div className="grid grid-cols-2 gap-1.5">
-                    {REGIONS.map((r) => {
-                      const on = regionFilter.includes(r.id);
-                      return (
-                        <button
-                          key={r.id}
-                          type="button"
-                          aria-pressed={on}
-                          onClick={() => toggleRegion(r.id)}
-                          className={`px-2 py-2 rounded-lg text-xs text-left border transition-colors ${
-                            on ? 'bg-cyan-500 text-black font-bold border-transparent'
-                            : 'bg-white/5 text-white/70 hover:text-white border-white/10'}`}
-                        >
-                          {tr(r.key)}
-                          <span className={on ? 'text-black/60' : 'text-white/35'}>
-                            {' · '}{regionGeo ? (regionCounts[r.id] ?? 0) : '…'}
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                  {regionActive && (
-                    <button
-                      type="button"
-                      onClick={() => { setRegionFilter([]); setNearKm(null); }}
-                      className="mt-3 text-xs text-white/50 hover:text-white underline underline-offset-2"
-                    >
-                      {t('regionClear')}
-                    </button>
-                  )}
-                </div>
-              )}
-            </div>
-            {locError && <span className="text-xs text-orange-300">{locError}</span>}
-          </div>
-
-          {/* Month + «Έως» — the calendar picks its own month, so they rest dimmed there */}
-          <div
-            className={`flex gap-2 flex-wrap items-center transition-opacity ${isCalendar ? 'opacity-35 pointer-events-none' : ''}`}
-            aria-disabled={isCalendar}
-          >
-            <span className="text-white/30 text-xs w-16">{t('monthLabel')}</span>
-            <div ref={nextMenuRef} className="relative">
-              <button
-                type="button"
-                onClick={() => setNextMenuOpen((o) => !o)}
-                aria-haspopup="menu"
-                aria-expanded={nextMenuOpen}
-                className={`flex items-center gap-1 pl-3 pr-2 py-2 rounded-lg text-xs border transition-colors ${
-                  monthFilter === MONTH_NEXT
-                    ? 'font-bold text-white border-red-400'
-                    : 'bg-white/5 text-white/60 hover:text-white border-white/10'}`}
-                style={monthFilter === MONTH_NEXT ? { background: 'rgba(253,42,0,0.79)' } : undefined}
-              >
-                {t('nextChip', { days: nextDays })}
-                <span aria-hidden className="text-[10px]">▾</span>
-              </button>
-              {nextMenuOpen && (
-                <div
-                  role="menu"
-                  className="absolute left-0 top-full mt-1 z-30 min-w-[210px] rounded-lg border border-white/10
-                    bg-[#0D2846] shadow-xl shadow-black/40 py-1"
-                >
-                  <p className="px-3 py-1.5 text-[11px] text-white/50">{t('nextRunningNote')}</p>
-                  {NEXT_WINDOWS.map((d) => {
-                    const on = monthFilter === MONTH_NEXT && nextDaysPref === d;
-                    return (
-                      <button
-                        key={d}
-                        type="button"
-                        role="menuitemradio"
-                        aria-checked={on}
-                        onClick={() => pickNextDays(d)}
-                        className={`w-full text-left px-3 py-2 text-sm hover:bg-white/5 ${on ? 'text-cyan-300 font-bold' : 'text-white/80'}`}
-                      >
-                        {t('nextDaysOption', { days: d })}
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-            {[
-              { value: null, label: t('monthAll') },
-              ...t.raw('months').map((label: string, i: number) => ({ value: i + 1, label })),
-            ].map((m) => (
-              <button
-                key={m.label}
-                onClick={() => { setMonthFilter(m.value); setCalMonth(null); }}
-                className={chip(monthFilter === m.value)}
-              >
-                {m.label}
-              </button>
-            ))}
-          </div>
-
-          {isOrganizerView ? (
-            <div className="flex items-center justify-between
-              bg-purple-500/10 border border-purple-400/30 rounded-xl px-4 py-3">
-              <div className="flex items-center gap-2">
-                <span className="text-purple-300 text-sm">🏁</span>
-                <span className="text-purple-300 text-sm font-medium">
-                  {t('organizerViewBanner')}
-                </span>
               </div>
-              <button
-                onClick={() => {
-                  setIsOrganizerView(false);
-                  setOrganizerFilter(null);
-                }}
-                className="text-xs text-purple-300 hover:text-white
-                  border border-purple-400/30 hover:border-purple-400
-                  px-3 py-1.5 rounded-lg transition-all"
-              >
-                {t('seeAll')}
-              </button>
-            </div>
-          ) : (
-            <div className="flex items-center gap-3">
-              <span className="text-white/30 text-xs w-16 flex-shrink-0">{t('certLabel')}</span>
-              <div className="flex gap-2">
-                <button
-                  onClick={() => setCertFilter(null)}
-                  className={`flex-shrink-0 ${chip(certFilter === null)}`}
-                >
-                  {t('all')}
-                </button>
-                {([
-                  { value: 'ACP' as const,  logo: '/logos/LogoAudax-2022.png', label: 'ACP', bg: '#fff' },
-                  { value: 'HAR' as const,  logo: '/logos/har_logo3.png',      label: 'HAR', bg: undefined },
-                  { value: 'BOTH' as const, logo: '/logos/both.png',           label: 'ACP+HAR', bg: undefined },
-                ]).map((c) => {
-                  const isSelected = certFilter === c.value;
+            </FilterPill>
+
+            {/* Month + «Έως» — the calendar picks its own month, so it rests disabled there */}
+            <FilterPill
+              label={monthFilter === MONTH_NEXT ? t('nextChip', { days: nextDays })
+                : monthFilter !== null ? monthNames[monthFilter - 1]
+                : t('monthLabel')}
+              title={t('monthLabel')}
+              active={monthFilter !== null}
+              activeClass={monthFilter === MONTH_NEXT ? 'text-white border-red-400' : undefined}
+              activeStyle={monthFilter === MONTH_NEXT ? { background: 'rgba(253,42,0,0.79)' } : undefined}
+              open={openMenu === 'month'}
+              onToggle={() => toggleMenu('month')}
+              onClose={closeMenu}
+              panelWidth={300}
+              disabled={isCalendar}
+            >
+              <p className="text-xs text-white/70 mb-1">{t('nextHeading')}</p>
+              <p className="text-[11px] text-white/45 mb-2">{t('nextRunningNote')}</p>
+              <div className="grid grid-cols-3 gap-1.5 mb-3">
+                {NEXT_WINDOWS.map((d) => {
+                  const on = monthFilter === MONTH_NEXT && nextDaysPref === d;
                   return (
                     <button
-                      key={c.value}
-                      onClick={() => setCertFilter(isSelected ? null : c.value)}
-                      title={c.label}
-                      aria-pressed={isSelected}
-                      className={`flex-shrink-0 w-14 h-14 rounded-full transition-all border-2 overflow-hidden ${
-                        isSelected
-                          ? 'border-cyan-500 scale-110 shadow-lg shadow-cyan-500/30'
-                          : 'border-white/10 hover:border-white/40 hover:scale-105'
-                      }`}
-                      style={{ background: c.bg ?? 'rgba(255,255,255,0.05)' }}
+                      key={d}
+                      type="button"
+                      aria-pressed={on}
+                      title={t('nextDaysOption', { days: d })}
+                      onClick={() => pickNextDays(d)}
+                      className={`py-2 rounded-lg text-xs font-bold border transition-colors ${
+                        on ? 'text-white border-red-400'
+                        : 'bg-white/5 text-white/70 hover:text-white border-white/10'}`}
+                      style={on ? { background: 'rgba(253,42,0,0.79)' } : undefined}
                     >
-                      <img loading="lazy"
-                        src={c.logo}
-                        alt={c.label}
-                        className="w-full h-full object-contain"
-                        style={c.bg ? { padding: 6 } : undefined}
-                        onError={(e) => { (e.target as HTMLImageElement).src = '/logos/000000.png'; }}
-                      />
+                      {t('nextChip', { days: d })}
                     </button>
                   );
                 })}
               </div>
-            </div>
-          )}
+              <div className="border-t border-white/10 pt-3">
+                <button
+                  type="button"
+                  onClick={() => { setMonthFilter(null); setCalMonth(null); setOpenMenu(null); }}
+                  className={`w-full mb-1.5 ${chip(monthFilter === null)}`}
+                >
+                  {t('monthAll')}
+                </button>
+                <div className="grid grid-cols-4 gap-1.5">
+                  {monthNames.map((label, i) => (
+                    <button
+                      key={label}
+                      type="button"
+                      onClick={() => { setMonthFilter(i + 1); setCalMonth(null); setOpenMenu(null); }}
+                      className={chip(monthFilter === i + 1)}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </FilterPill>
 
+            {/* Distance */}
+            <FilterPill
+              label={filter === null ? t('distanceLabel') : `${filter}km`}
+              title={t('distanceLabel')}
+              active={filter !== null}
+              open={openMenu === 'dist'}
+              onToggle={() => toggleMenu('dist')}
+              onClose={closeMenu}
+              panelWidth={280}
+            >
+              <div className="grid grid-cols-4 gap-1.5">
+                {[null, ...DIST_VALUES].map((d) => (
+                  <button
+                    key={d ?? 'all'}
+                    type="button"
+                    onClick={() => { setFilter(d); setOpenMenu(null); }}
+                    className={chip(filter === d)}
+                  >
+                    {d === null ? t('all') : `${d}km`}
+                  </button>
+                ))}
+              </div>
+            </FilterPill>
+
+            {/* Difficulty */}
+            <FilterPill
+              label={difficultyFilter === null ? t('difficultyLabel')
+                : difficultyOptions.find((d) => d.label === difficultyFilter)?.display}
+              title={t('difficultyLabel')}
+              active={difficultyFilter !== null}
+              activeClass="text-white border-transparent"
+              activeStyle={{ backgroundColor: difficultyOptions.find((d) => d.label === difficultyFilter)?.color ?? '#06b6d4' }}
+              open={openMenu === 'diff'}
+              onToggle={() => toggleMenu('diff')}
+              onClose={closeMenu}
+              panelWidth={220}
+            >
+              <div className="flex flex-col gap-0.5">
+                {difficultyOptions.map((d) => {
+                  const on = difficultyFilter === d.label;
+                  return (
+                    <button
+                      key={d.display}
+                      type="button"
+                      onClick={() => { setDifficultyFilter(d.label); setOpenMenu(null); }}
+                      className={on && d.color
+                        ? 'w-full text-left px-3 py-2 rounded-md text-sm font-bold text-white'
+                        : optionRow(on)}
+                      style={on && d.color ? { backgroundColor: d.color } : undefined}
+                    >
+                      {d.display}
+                    </button>
+                  );
+                })}
+              </div>
+            </FilterPill>
+
+            {/* Region / «Κοντά μου» — by start point, like the app's chip */}
+            <FilterPill
+              label={regionActive ? regionChipLabel : t('regionLabel')}
+              title={t('regionLabel')}
+              active={regionActive}
+              activeClass={nearKm !== null ? 'bg-orange-400 text-black border-transparent' : undefined}
+              open={regionMenuOpen}
+              onToggle={() => toggleMenu('region')}
+              onClose={closeMenu}
+              panelWidth={340}
+            >
+              <p className="text-[11px] text-white/50 mb-2">{t('regionSubtitle', { year: yearFilter ?? t('yearAll') })}</p>
+              <p className="text-xs text-white/70 mb-1.5">{t('nearMe')}</p>
+              <div className="grid grid-cols-4 gap-1.5 mb-3">
+                {NEAR_KM.map((km) => (
+                  <button
+                    key={km}
+                    type="button"
+                    aria-pressed={nearKm === km}
+                    onClick={() => pickNear(km)}
+                    className={`py-2 rounded-lg text-xs font-bold border transition-colors ${
+                      nearKm === km ? 'bg-orange-400 text-black border-transparent'
+                      : 'bg-white/5 text-orange-300/80 hover:text-orange-200 border-white/10'}`}
+                  >
+                    {km} km
+                  </button>
+                ))}
+              </div>
+              {locError && <p className="text-xs text-orange-300 mb-3">{locError}</p>}
+              <p className="text-xs text-white/70 mb-1.5">{t('regionsHeading')}</p>
+              <div className="grid grid-cols-2 gap-1.5">
+                {REGIONS.map((r) => {
+                  const on = regionFilter.includes(r.id);
+                  return (
+                    <button
+                      key={r.id}
+                      type="button"
+                      aria-pressed={on}
+                      onClick={() => toggleRegion(r.id)}
+                      className={`px-2 py-2 rounded-lg text-xs text-left border transition-colors ${
+                        on ? 'bg-cyan-500 text-black font-bold border-transparent'
+                        : 'bg-white/5 text-white/70 hover:text-white border-white/10'}`}
+                    >
+                      {tr(r.key)}
+                      <span className={on ? 'text-black/60' : 'text-white/35'}>
+                        {' · '}{regionGeo ? (regionCounts[r.id] ?? 0) : '…'}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+              {regionActive && (
+                <button
+                  type="button"
+                  onClick={() => { setRegionFilter([]); setNearKm(null); }}
+                  className="mt-3 text-xs text-white/50 hover:text-white underline underline-offset-2"
+                >
+                  {t('regionClear')}
+                </button>
+              )}
+            </FilterPill>
+
+            {/* Certification — hidden in the organizer view (its banner shows below) */}
+            {!isOrganizerView && (
+              <FilterPill
+                label={certFilter === null ? t('certLabel') : (() => {
+                  const c = certOptions.find((o) => o.value === certFilter)!;
+                  return (
+                    <>
+                      <span className="w-6 h-6 rounded-full overflow-hidden flex-shrink-0" style={{ background: c.bg ?? 'rgba(255,255,255,0.1)' }}>
+                        <img src={c.logo} alt="" className="w-full h-full object-contain" style={c.bg ? { padding: 2 } : undefined} />
+                      </span>
+                      {c.label}
+                    </>
+                  );
+                })()}
+                title={t('certLabel')}
+                active={certFilter !== null}
+                activeClass={certFilter !== null ? 'bg-cyan-500 text-black border-transparent' : undefined}
+                open={openMenu === 'cert'}
+                onToggle={() => toggleMenu('cert')}
+                onClose={closeMenu}
+                panelWidth={220}
+              >
+                <div className="flex flex-col gap-0.5">
+                  <button
+                    type="button"
+                    className={optionRow(certFilter === null)}
+                    onClick={() => { setCertFilter(null); setOpenMenu(null); }}
+                  >
+                    <span className="w-8 h-8 flex-shrink-0" aria-hidden />
+                    {t('all')}
+                  </button>
+                  {certOptions.map((c) => (
+                    <button
+                      key={c.value}
+                      type="button"
+                      className={optionRow(certFilter === c.value)}
+                      onClick={() => { setCertFilter(c.value); setOpenMenu(null); }}
+                    >
+                      <span
+                        className="w-8 h-8 rounded-full overflow-hidden flex-shrink-0 border border-white/10"
+                        style={{ background: c.bg ?? 'rgba(255,255,255,0.05)' }}
+                      >
+                        <img
+                          loading="lazy"
+                          src={c.logo}
+                          alt=""
+                          className="w-full h-full object-contain"
+                          style={c.bg ? { padding: 3 } : undefined}
+                          onError={(e) => { (e.target as HTMLImageElement).src = '/logos/000000.png'; }}
+                        />
+                      </span>
+                      {c.label}
+                    </button>
+                  ))}
+                </div>
+              </FilterPill>
+            )}
+
+            {activeFilterCount > 0 && (
+              <button
+                type="button"
+                onClick={clearFilters}
+                title={t('clearFiltersTitle')}
+                className="flex-shrink-0 h-11 px-3 rounded-lg text-sm text-white/60 hover:text-white
+                  border border-transparent hover:border-white/15 whitespace-nowrap transition-colors"
+              >
+                ✕ {t('clearFilters')}
+              </button>
+            )}
           </div>
         </div>
 
-        {/* ── COUNT + VIEW SWITCH ── */}
+        {locError && openMenu !== 'region' && (
+          <p className="-mt-4 mb-6 text-xs text-orange-300">{locError}</p>
+        )}
+
+        {isOrganizerView && (
+          <div className="flex items-center justify-between mb-6
+            bg-purple-500/10 border border-purple-400/30 rounded-xl px-4 py-3">
+            <div className="flex items-center gap-2">
+              <span className="text-purple-300 text-sm">🏁</span>
+              <span className="text-purple-300 text-sm font-medium">
+                {t('organizerViewBanner')}
+              </span>
+            </div>
+            <button
+              onClick={() => {
+                setIsOrganizerView(false);
+                setOrganizerFilter(null);
+              }}
+              className="text-xs text-purple-300 hover:text-white
+                border border-purple-400/30 hover:border-purple-400
+                px-3 py-1.5 rounded-lg transition-all"
+            >
+              {t('seeAll')}
+            </button>
+          </div>
+        )}
+
+{/* ── COUNT + VIEW SWITCH ── */}
         <div className="flex items-center justify-between gap-3 mb-4">
           <p className="text-white/50 text-sm">
             {!loading && !waitingForRegions && t('brevetsCountFiltered', {

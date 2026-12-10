@@ -150,7 +150,7 @@ function loadYoutubeApi(): Promise<void> {
   if (typeof window === 'undefined') return Promise.resolve();
   if (window.YT?.Player) return Promise.resolve();
   if (ytApiPromise) return ytApiPromise;
-  ytApiPromise = new Promise((resolve) => {
+  ytApiPromise = new Promise<void>((resolve, reject) => {
     const prevReady = window.onYouTubeIframeAPIReady;
     window.onYouTubeIframeAPIReady = () => {
       prevReady?.();
@@ -158,6 +158,9 @@ function loadYoutubeApi(): Promise<void> {
     };
     const script = document.createElement('script');
     script.src = 'https://www.youtube.com/iframe_api';
+    // Blocked (ad blocker, school/work network) or offline: let the hero
+    // fall back, and let a later page try again.
+    script.onerror = () => { ytApiPromise = null; script.remove(); reject(new Error('YouTube API failed to load')); };
     document.head.appendChild(script);
   });
   return ytApiPromise;
@@ -169,11 +172,16 @@ function loadYoutubeApi(): Promise<void> {
 // (page-blue) background showing through, not baked-in video pixels.
 // Loaded via the YouTube IFrame Player API (not a static embed `src`) so
 // playback rate can be forced to half speed, same as the Flutter app.
-function YoutubeHero({ youtubeId, title }: { youtubeId: string; title: string }) {
+// If the video can't play (removed, private, embedding disabled, or the
+// YouTube script is blocked) the hero shows `fallback` instead of a blank box.
+function YoutubeHero({ youtubeId, title, fallback }: {
+  youtubeId: string; title: string; fallback?: React.ReactNode;
+}) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const mountRef = useRef<HTMLDivElement>(null);
   const playerRef = useRef<any>(null);
   const [size, setSize] = useState<{ w: number; h: number } | null>(null);
+  const [failed, setFailed] = useState(false);
 
   useEffect(() => {
     const el = wrapRef.current;
@@ -188,8 +196,10 @@ function YoutubeHero({ youtubeId, title }: { youtubeId: string; title: string })
   }, []);
 
   useEffect(() => {
-    if (!size || !mountRef.current) return;
+    if (!size || !mountRef.current || failed) return;
     let destroyed = false;
+    // No answer from YouTube at all (script hangs): give up after a while.
+    const timeout = setTimeout(() => { if (!destroyed && !playerRef.current) setFailed(true); }, 12000);
     loadYoutubeApi().then(() => {
       if (destroyed || !mountRef.current) return;
       playerRef.current = new window.YT.Player(mountRef.current, {
@@ -215,15 +225,20 @@ function YoutubeHero({ youtubeId, title }: { youtubeId: string; title: string })
               e.target.setPlaybackRate(YOUTUBE_PLAYBACK_RATE);
             }
           },
+          // 2 bad id · 5 HTML5 error · 100 removed/private · 101/150 no embedding
+          onError: () => { if (!destroyed) setFailed(true); },
         },
       });
-    });
+    }).catch(() => { if (!destroyed) setFailed(true); });
     return () => {
       destroyed = true;
+      clearTimeout(timeout);
       playerRef.current?.destroy?.();
       playerRef.current = null;
     };
-  }, [youtubeId, size !== null]);
+  }, [youtubeId, size !== null, failed]);
+
+  if (failed) return <>{fallback ?? null}</>;
 
   return (
     <div
@@ -852,7 +867,11 @@ export default function BrevetDetailPage() {
         <div className="relative mb-40">
           <div className="relative h-72 rounded-2xl overflow-hidden border border-white/10 bg-white/5">
             {youtubeId ? (
-              <YoutubeHero youtubeId={youtubeId} title={brevet.title} />
+              <YoutubeHero youtubeId={youtubeId} title={brevet.title} fallback={
+                brevet.imageUrl
+                  ? <img src={brevet.imageUrl} alt={brevet.title} className="w-full h-full object-cover" />
+                  : brevet.gpxUrl ? <RouteTraceBanner gpxUrl={brevet.gpxUrl} /> : null
+              } />
             ) : brevet.imageUrl ? (
               <img src={brevet.imageUrl} alt={brevet.title} className="w-full h-full object-cover" />
             ) : (
