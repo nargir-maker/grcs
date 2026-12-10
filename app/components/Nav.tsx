@@ -1,17 +1,37 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { Link } from '@/i18n/navigation';
 import { useAuth } from '../lib/AuthContext';
+import { usePagesEnabled } from '../lib/usePageEnabled';
 import LanguageSwitcher from './LanguageSwitcher';
+
+// One menu definition feeds the desktop dropdowns and the mobile menu, for
+// riders, guests and organizers alike. `page` is the app_content/settings
+// pagesEnabled key: a page switched off there is hidden here too.
+type NavItem = { href: string; label: string; desc?: string; page?: string };
+type NavSection = { heading?: string; items: NavItem[] };
+type NavGroup = { id: string; label: string; width: string; sections: NavSection[] };
+
+function Chevron({ open }: { open: boolean }) {
+  return (
+    <svg className={`w-3 h-3 opacity-40 mt-px transition-transform ${open ? 'rotate-180' : ''}`}
+      fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden>
+      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+    </svg>
+  );
+}
 
 export default function Nav() {
   const [menuOpen, setMenuOpen] = useState(false);
+  const [openId, setOpenId] = useState<string | null>(null);
+  const hoverOpened = useRef(false);
+  const navRef = useRef<HTMLElement>(null);
   const t = useTranslations('nav');
+  const pages = usePagesEnabled();
   const {
     user,
-    signInWithGoogle,
     logout,
     loading,
     organizer,
@@ -19,358 +39,249 @@ export default function Nav() {
     logoutOrganizer,
   } = useAuth();
 
-// ── ORGANIZER NAV ─────────────────────────────────
-if (isOrganizer && organizer) {
-  return (
-    <nav className="border-b border-white/10 px-6 py-4 bg-[#0A1628] sticky top-0 z-50">
-      <div className="max-w-5xl mx-auto flex items-center justify-between">
+  // An open dropdown closes on Esc or a click/tap anywhere outside the nav.
+  useEffect(() => {
+    if (!openId) return;
+    const onDown = (e: PointerEvent) => {
+      if (!navRef.current?.contains(e.target as Node)) setOpenId(null);
+    };
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpenId(null); };
+    document.addEventListener('pointerdown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('pointerdown', onDown);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [openId]);
 
-        {/* Logo — πηγαίνει στην κεντρική όπως όλοι */}
-        <Link href="/" className="flex items-center gap-3">
-          <img src="/grc-logo.png" alt="GRC Logo" className="w-12 h-12 object-contain" />
-        </Link>
+  const groups: NavGroup[] = ([
+    {
+      id: 'brevets', label: t('brevets'), width: 'min-w-[200px]',
+      sections: [{ items: [
+        { href: '/brevets', label: t('brevetsSchedule'), page: 'brevets' },
+        { href: '/brevets/overview', label: t('brevetsMap'), page: 'brevets-overview' },
+        { href: '/history', label: t('history'), page: 'history' },
+        { href: '/live', label: t('liveTracking'), page: 'live' },
+      ] }],
+    },
+    {
+      id: 'stats', label: t('stats'), width: 'min-w-[250px]',
+      sections: [
+        { heading: t('statsGroupRiders'), items: [
+          { href: '/members', label: t('hallOfFame'), desc: t('hallOfFameDesc'), page: 'members' },
+          { href: '/members/directory', label: t('memberDirectory'), desc: t('memberDirectoryDesc'), page: 'memberDirectory' },
+          { href: '/pantheon', label: t('pantheon'), desc: t('pantheonDesc'), page: 'pantheon' },
+        ] },
+        { heading: t('statsGroupBrevets'), items: [
+          { href: '/results', label: t('results'), desc: t('resultsDesc'), page: 'results' },
+          { href: '/community', label: t('community'), desc: t('communityDesc'), page: 'community' },
+        ] },
+        { heading: t('statsGroupUniverse'), items: [
+          { href: '/organizer-universe', label: t('organizerUniverse'), desc: t('organizerUniverseDesc') },
+          { href: '/brevet-universe', label: t('brevetUniverse'), desc: t('brevetUniverseDesc') },
+        ] },
+      ],
+    },
+    {
+      id: 'randonneuring', label: t('randonneuring'), width: 'min-w-[220px]',
+      sections: [{ items: [
+        { href: '/randonneuring', label: t('randonneuringHistory') },
+        { href: '/randonneuring/guide', label: t('practicalGuide') },
+        { href: '/randonneuring/acp-guide', label: t('acpGuide') },
+        { href: '/randonneuring/har-guide', label: t('harGuide') },
+      ] }],
+    },
+  ] as NavGroup[])
+    .map(g => ({
+      ...g,
+      sections: g.sections
+        .map(s => ({ ...s, items: s.items.filter(i => !i.page || pages[i.page] !== false) }))
+        .filter(s => s.items.length > 0),
+    }))
+    .filter(g => g.sections.length > 0);
 
-        {/* Desktop nav links — ίδια με αναβάτη */}
-        <div className="hidden sm:flex items-center gap-8">
-          {/* Brevets dropdown */}
-          <div className="relative group">
-            <button className="text-white/60 hover:text-white text-sm transition-colors flex items-center gap-1">
-              {t('brevets')}
-              <svg className="w-3 h-3 opacity-40 mt-px" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7"/>
-              </svg>
+  const closeAll = () => { setOpenId(null); setMenuOpen(false); };
+
+  const desktopLinks = (
+    <div className="hidden sm:flex items-center gap-8">
+      {groups.map(g => {
+        const open = openId === g.id;
+        return (
+          <div key={g.id} className="relative"
+            onPointerEnter={e => {
+              if (e.pointerType === 'mouse' && !open) { hoverOpened.current = true; setOpenId(g.id); }
+            }}
+            onPointerLeave={e => { if (e.pointerType === 'mouse' && open) setOpenId(null); }}>
+            <button type="button" aria-expanded={open} aria-controls={`nav-menu-${g.id}`}
+              onClick={() => {
+                // The first click after a hover-open keeps it open; otherwise it toggles.
+                setOpenId(open && !hoverOpened.current ? null : g.id);
+                hoverOpened.current = false;
+              }}
+              className={`text-sm transition-colors flex items-center gap-1 ${open ? 'text-white' : 'text-white/60 hover:text-white'}`}>
+              {g.label}
+              <Chevron open={open} />
             </button>
-            <div className="absolute top-full left-0 hidden group-hover:block z-50 pt-2 min-w-[200px]">
-              <div className="bg-[#0d1f3c] border border-white/10 rounded-xl overflow-hidden shadow-2xl">
-                <Link href="/brevets"
-                  className="block px-4 py-3 text-sm text-white/60 hover:text-white hover:bg-white/5 transition-colors border-b border-white/5">
-                  {t('brevetsSchedule')}
-                </Link>
-                <Link href="/brevets/overview"
-                  className="block px-4 py-3 text-sm text-white/60 hover:text-white hover:bg-white/5 transition-colors border-b border-white/5">
-                  {t('brevetsMap')}
-                </Link>
-                <Link href="/history"
-                  className="block px-4 py-3 text-sm text-white/60 hover:text-white hover:bg-white/5 transition-colors border-b border-white/5">
-                  {t('history')}
-                </Link>
-                <Link href="/live"
-                  className="block px-4 py-3 text-sm text-white/60 hover:text-white hover:bg-white/5 transition-colors">
-                  {t('liveTracking')}
-                </Link>
+            {open && (
+              <div id={`nav-menu-${g.id}`} className={`absolute top-full left-0 z-50 pt-2 ${g.width}`}>
+                <div className="bg-[#0d1f3c] border border-white/10 rounded-xl overflow-hidden shadow-2xl">
+                  {g.sections.map((s, si) => (
+                    <div key={si} className={si > 0 ? 'border-t border-white/10' : ''}>
+                      {s.heading && (
+                        <div className="px-4 pt-3 pb-1 text-[10px] font-semibold uppercase tracking-wider text-white/40">
+                          {s.heading}
+                        </div>
+                      )}
+                      {s.items.map(i => (
+                        <Link key={i.href} href={i.href} onClick={closeAll}
+                          className={`block px-4 text-sm text-white/70 hover:text-white hover:bg-white/5 transition-colors ${
+                            i.desc ? 'py-2' : 'py-3 border-b border-white/5 last:border-b-0'}`}>
+                          {i.label}
+                          {i.desc && <span className="block text-[11px] text-white/45 leading-snug">{i.desc}</span>}
+                        </Link>
+                      ))}
+                      {s.heading && <div className="h-2" />}
+                    </div>
+                  ))}
+                </div>
               </div>
-            </div>
+            )}
           </div>
-          {/* Στατιστικά dropdown */}
-          <div className="relative group">
-            <button className="text-white/60 hover:text-white text-sm transition-colors flex items-center gap-1">
-              {t('stats')}
-              <svg className="w-3 h-3 opacity-40 mt-px" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7"/>
-              </svg>
-            </button>
-            <div className="absolute top-full left-0 hidden group-hover:block z-50 pt-2 min-w-[190px]">
-              <div className="bg-[#0d1f3c] border border-white/10 rounded-xl overflow-hidden shadow-2xl">
-                <Link href="/results"
-                  className="block px-4 py-3 text-sm text-white/60 hover:text-white hover:bg-white/5 transition-colors border-b border-white/5">
-                  {t('results')}
-                </Link>
-                <Link href="/members"
-                  className="block px-4 py-3 text-sm text-white/60 hover:text-white hover:bg-white/5 transition-colors border-b border-white/5">
-                  {t('riders')}
-                </Link>
-                <Link href="/members/directory"
-                  className="block px-4 py-3 text-sm text-white/60 hover:text-white hover:bg-white/5 transition-colors border-b border-white/5">
-                  {t('memberDirectory')}
-                </Link>
-                <Link href="/pantheon"
-                  className="block px-4 py-3 text-sm text-white/60 hover:text-white hover:bg-white/5 transition-colors border-b border-white/5">
-                  {t('pantheon')}
-                </Link>
-                <Link href="/community"
-                  className="block px-4 py-3 text-sm text-white/60 hover:text-white hover:bg-white/5 transition-colors border-b border-white/5">
-                  {t('community')}
-                </Link>
-                <Link href="/organizer-universe"
-                  className="block px-4 py-3 text-sm text-white/60 hover:text-white hover:bg-white/5 transition-colors border-b border-white/5">
-                  {t('organizerUniverse')}
-                </Link>
-                <Link href="/brevet-universe"
-                  className="block px-4 py-3 text-sm text-white/60 hover:text-white hover:bg-white/5 transition-colors">
-                  {t('brevetUniverse')}
-                </Link>
-              </div>
-            </div>
-          </div>
-          {/* Randonneuring dropdown */}
-          <div className="relative group">
-            <button className="text-white/60 hover:text-white text-sm transition-colors flex items-center gap-1">
-              {t('randonneuring')}
-              <svg className="w-3 h-3 opacity-40 mt-px" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7"/>
-              </svg>
-            </button>
-            <div className="absolute top-full left-0 hidden group-hover:block z-50 pt-2 min-w-[220px]">
-              <div className="bg-[#0d1f3c] border border-white/10 rounded-xl overflow-hidden shadow-2xl">
-                <Link href="/randonneuring"
-                  className="block px-4 py-3 text-sm text-white/60 hover:text-white hover:bg-white/5 transition-colors border-b border-white/5">
-                  {t('randonneuringHistory')}
-                </Link>
-                <Link href="/randonneuring/guide"
-                  className="block px-4 py-3 text-sm text-white/60 hover:text-white hover:bg-white/5 transition-colors border-b border-white/5">
-                  {t('practicalGuide')}
-                </Link>
-                <Link href="/randonneuring/acp-guide"
-                  className="block px-4 py-3 text-sm text-white/60 hover:text-white hover:bg-white/5 transition-colors border-b border-white/5">
-                  {t('acpGuide')}
-                </Link>
-                <Link href="/randonneuring/har-guide"
-                  className="block px-4 py-3 text-sm text-white/60 hover:text-white hover:bg-white/5 transition-colors">
-                  {t('harGuide')}
-                </Link>
-              </div>
-            </div>
-          </div>
-          <Link href="/about" className="text-white/60 hover:text-white text-sm transition-colors">
-            {t('about')}
-          </Link>
-        </div>
-
-        {/* Desktop right: language + organizer pill + dashboard + logout */}
-        <div className="hidden sm:flex items-center gap-3">
-          <LanguageSwitcher />
-
-          {/* Dashboard cog */}
-          <Link href="/organizer/dashboard"
-            className="text-white/30 hover:text-white text-xs transition-colors"
-            title="Organizer Dashboard">
-            ⚙️
-          </Link>
-
-          {/* Organizer pill */}
-          <Link
-            href="/organizer/dashboard"
-            className="flex items-center gap-2 bg-purple-500/10 hover:bg-purple-500/20
-              border border-purple-400/30 hover:border-purple-400/60
-              px-3 py-1.5 rounded-full transition-all"
-          >
-            <span className="text-purple-300 text-xs font-semibold">🏁</span>
-            <div className="flex flex-col leading-tight">
-              <span className="text-white/50 text-xs">{t('organizer')}</span>
-              <span className="text-white text-sm font-semibold">{organizer.clubNameGr}</span>
-            </div>
-            <span className="text-purple-300 text-xs ml-1">→</span>
-          </Link>
-
-          {/* Logout */}
-          <button onClick={logoutOrganizer}
-            className="text-white/40 hover:text-white text-sm transition-colors">
-            {t('signOut')}
-          </button>
-        </div>
-
-        {/* Mobile hamburger */}
-        <button className="sm:hidden text-white/60 hover:text-white"
-          onClick={() => setMenuOpen(!menuOpen)}>
-          {menuOpen ? (
-            <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-            </svg>
-          ) : (
-            <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16" />
-            </svg>
-          )}
-        </button>
-      </div>
-
-      {/* Mobile organizer menu */}
-      {menuOpen && (
-        <div className="sm:hidden mt-4 pb-4 border-t border-white/10 pt-4 flex flex-col gap-4">
-          <div className="flex items-center justify-between">
-            <span className="text-white/30 text-xs font-semibold uppercase tracking-wider">{t('brevets')}</span>
-            <LanguageSwitcher compact />
-          </div>
-          <div className="flex flex-col gap-2 -mt-2">
-            <div className="pl-3 border-l border-white/10 flex flex-col gap-2">
-              <Link href="/brevets" className="text-white/60 hover:text-white text-sm transition-colors"
-                onClick={() => setMenuOpen(false)}>{t('brevetsSchedule')}</Link>
-              <Link href="/brevets/overview" className="text-white/60 hover:text-white text-sm transition-colors"
-                onClick={() => setMenuOpen(false)}>{t('brevetsMap')}</Link>
-              <Link href="/history" className="text-white/60 hover:text-white text-sm transition-colors"
-                onClick={() => setMenuOpen(false)}>{t('history')}</Link>
-              <Link href="/live" className="text-white/60 hover:text-white text-sm transition-colors"
-                onClick={() => setMenuOpen(false)}>{t('liveTracking')}</Link>
-            </div>
-          </div>
-          <div className="flex flex-col gap-2">
-            <span className="text-white/30 text-xs font-semibold uppercase tracking-wider">{t('stats')}</span>
-            <div className="pl-3 border-l border-white/10 flex flex-col gap-2">
-              <Link href="/results" className="text-white/60 hover:text-white text-sm transition-colors"
-                onClick={() => setMenuOpen(false)}>{t('results')}</Link>
-              <Link href="/members" className="text-white/60 hover:text-white text-sm transition-colors"
-                onClick={() => setMenuOpen(false)}>{t('riders')}</Link>
-              <Link href="/members/directory" className="text-white/60 hover:text-white text-sm transition-colors"
-                onClick={() => setMenuOpen(false)}>{t('memberDirectory')}</Link>
-              <Link href="/pantheon" className="text-white/60 hover:text-white text-sm transition-colors"
-                onClick={() => setMenuOpen(false)}>{t('pantheon')}</Link>
-              <Link href="/community" className="text-white/60 hover:text-white text-sm transition-colors"
-                onClick={() => setMenuOpen(false)}>{t('community')}</Link>
-              <Link href="/organizer-universe" className="text-white/60 hover:text-white text-sm transition-colors"
-                onClick={() => setMenuOpen(false)}>{t('organizerUniverse')}</Link>
-              <Link href="/brevet-universe" className="text-white/60 hover:text-white text-sm transition-colors"
-                onClick={() => setMenuOpen(false)}>{t('brevetUniverse')}</Link>
-            </div>
-          </div>
-          <div className="flex flex-col gap-2">
-            <span className="text-white/30 text-xs font-semibold uppercase tracking-wider">{t('randonneuring')}</span>
-            <div className="pl-3 border-l border-white/10 flex flex-col gap-2">
-              <Link href="/randonneuring" className="text-white/60 hover:text-white text-sm transition-colors"
-                onClick={() => setMenuOpen(false)}>{t('randonneuringHistory')}</Link>
-              <Link href="/randonneuring/guide" className="text-white/60 hover:text-white text-sm transition-colors"
-                onClick={() => setMenuOpen(false)}>{t('practicalGuide')}</Link>
-              <Link href="/randonneuring/acp-guide" className="text-white/60 hover:text-white text-sm transition-colors"
-                onClick={() => setMenuOpen(false)}>{t('acpGuide')}</Link>
-              <Link href="/randonneuring/har-guide" className="text-white/60 hover:text-white text-sm transition-colors"
-                onClick={() => setMenuOpen(false)}>{t('harGuide')}</Link>
-            </div>
-          </div>
-          <Link href="/about" className="text-white/60 hover:text-white text-sm transition-colors"
-            onClick={() => setMenuOpen(false)}>{t('about')}</Link>
-
-          <div className="flex flex-col gap-3 pt-2 border-t border-white/10">
-            <Link href="/organizer/dashboard"
-              className="flex items-center gap-2 text-purple-300 text-sm font-semibold"
-              onClick={() => setMenuOpen(false)}>
-              ⚙️ {t('organizerDashboard')}
-            </Link>
-            <span className="text-white/40 text-xs">{organizer.clubNameGr}</span>
-            <button onClick={logoutOrganizer}
-              className="text-white/40 hover:text-white text-sm transition-colors text-left">
-              ↩ {t('signOut')}
-            </button>
-          </div>
-        </div>
-      )}
-    </nav>
+        );
+      })}
+      <Link href="/about" onClick={closeAll} className="text-white/60 hover:text-white text-sm transition-colors">
+        {t('about')}
+      </Link>
+    </div>
   );
-}
+
+  const mobileLinks = (
+    <>
+      {groups.map((g, gi) => (
+        <div key={g.id} className="flex flex-col gap-2">
+          <div className="flex items-center justify-between">
+            <span className="text-white/40 text-xs font-semibold uppercase tracking-wider">{g.label}</span>
+            {gi === 0 && <LanguageSwitcher compact />}
+          </div>
+          <div className="pl-3 border-l border-white/10 flex flex-col gap-2">
+            {g.sections.map((s, si) => (
+              <div key={si} className="flex flex-col gap-2">
+                {s.heading && (
+                  <span className={`text-white/35 text-[10px] font-semibold uppercase tracking-wider ${si > 0 ? 'pt-1' : ''}`}>
+                    {s.heading}
+                  </span>
+                )}
+                {s.items.map(i => (
+                  <Link key={i.href} href={i.href} onClick={closeAll}
+                    className="text-white/60 hover:text-white text-sm transition-colors">
+                    {i.label}
+                  </Link>
+                ))}
+              </div>
+            ))}
+          </div>
+        </div>
+      ))}
+      <Link href="/about" onClick={closeAll} className="text-white/60 hover:text-white text-sm transition-colors">
+        {t('about')}
+      </Link>
+    </>
+  );
+
+  const hamburger = (
+    <button type="button" className="sm:hidden text-white/60 hover:text-white"
+      aria-expanded={menuOpen} aria-label="Menu"
+      onClick={() => setMenuOpen(!menuOpen)}>
+      {menuOpen ? (
+        <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+        </svg>
+      ) : (
+        <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16" />
+        </svg>
+      )}
+    </button>
+  );
+
+  const logo = (
+    <Link href="/" className="flex items-center gap-3" onClick={closeAll}>
+      <img src="/grc-logo.png" alt="GRC Logo" className="w-12 h-12 object-contain" />
+    </Link>
+  );
+
+  // ── ORGANIZER NAV ─────────────────────────────────
+  if (isOrganizer && organizer) {
+    return (
+      <nav ref={navRef} className="border-b border-white/10 px-6 py-4 bg-[#0A1628] sticky top-0 z-50">
+        <div className="max-w-5xl mx-auto flex items-center justify-between">
+          {logo}
+          {desktopLinks}
+
+          {/* Desktop right: language + organizer pill + dashboard + logout */}
+          <div className="hidden sm:flex items-center gap-3">
+            <LanguageSwitcher />
+
+            {/* Dashboard cog */}
+            <Link href="/organizer/dashboard"
+              className="text-white/30 hover:text-white text-xs transition-colors"
+              title="Organizer Dashboard">
+              ⚙️
+            </Link>
+
+            {/* Organizer pill */}
+            <Link
+              href="/organizer/dashboard"
+              className="flex items-center gap-2 bg-purple-500/10 hover:bg-purple-500/20
+                border border-purple-400/30 hover:border-purple-400/60
+                px-3 py-1.5 rounded-full transition-all"
+            >
+              <span className="text-purple-300 text-xs font-semibold">🏁</span>
+              <div className="flex flex-col leading-tight">
+                <span className="text-white/50 text-xs">{t('organizer')}</span>
+                <span className="text-white text-sm font-semibold">{organizer.clubNameGr}</span>
+              </div>
+              <span className="text-purple-300 text-xs ml-1">→</span>
+            </Link>
+
+            {/* Logout */}
+            <button onClick={logoutOrganizer}
+              className="text-white/40 hover:text-white text-sm transition-colors">
+              {t('signOut')}
+            </button>
+          </div>
+
+          {hamburger}
+        </div>
+
+        {/* Mobile organizer menu */}
+        {menuOpen && (
+          <div className="sm:hidden mt-4 pb-4 border-t border-white/10 pt-4 flex flex-col gap-4">
+            {mobileLinks}
+            <div className="flex flex-col gap-3 pt-2 border-t border-white/10">
+              <Link href="/organizer/dashboard"
+                className="flex items-center gap-2 text-purple-300 text-sm font-semibold"
+                onClick={closeAll}>
+                ⚙️ {t('organizerDashboard')}
+              </Link>
+              <span className="text-white/40 text-xs">{organizer.clubNameGr}</span>
+              <button onClick={logoutOrganizer}
+                className="text-white/40 hover:text-white text-sm transition-colors text-left">
+                ↩ {t('signOut')}
+              </button>
+            </div>
+          </div>
+        )}
+      </nav>
+    );
+  }
 
   // ── CYCLIST / GUEST NAV ───────────────────────────
   return (
-    <nav className="border-b border-white/10 px-6 py-4 bg-[#0A1628] sticky top-0 z-50">
+    <nav ref={navRef} className="border-b border-white/10 px-6 py-4 bg-[#0A1628] sticky top-0 z-50">
       <div className="max-w-5xl mx-auto flex items-center justify-between">
-
-        {/* Logo */}
-        <Link href="/" className="flex items-center gap-3">
-          <img src="/grc-logo.png" alt="GRC Logo" className="w-12 h-12 object-contain" />
-        </Link>
-
-        {/* Desktop nav links */}
-        <div className="hidden sm:flex items-center gap-8">
-          {/* Brevets dropdown */}
-          <div className="relative group">
-            <button className="text-white/60 hover:text-white text-sm transition-colors flex items-center gap-1">
-              {t('brevets')}
-              <svg className="w-3 h-3 opacity-40 mt-px" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7"/>
-              </svg>
-            </button>
-            <div className="absolute top-full left-0 hidden group-hover:block z-50 pt-2 min-w-[200px]">
-              <div className="bg-[#0d1f3c] border border-white/10 rounded-xl overflow-hidden shadow-2xl">
-                <Link href="/brevets"
-                  className="block px-4 py-3 text-sm text-white/60 hover:text-white hover:bg-white/5 transition-colors border-b border-white/5">
-                  {t('brevetsSchedule')}
-                </Link>
-                <Link href="/brevets/overview"
-                  className="block px-4 py-3 text-sm text-white/60 hover:text-white hover:bg-white/5 transition-colors border-b border-white/5">
-                  {t('brevetsMap')}
-                </Link>
-                <Link href="/history"
-                  className="block px-4 py-3 text-sm text-white/60 hover:text-white hover:bg-white/5 transition-colors border-b border-white/5">
-                  {t('history')}
-                </Link>
-                <Link href="/live"
-                  className="block px-4 py-3 text-sm text-white/60 hover:text-white hover:bg-white/5 transition-colors">
-                  {t('liveTracking')}
-                </Link>
-              </div>
-            </div>
-          </div>
-          {/* Στατιστικά dropdown */}
-          <div className="relative group">
-            <button className="text-white/60 hover:text-white text-sm transition-colors flex items-center gap-1">
-              {t('stats')}
-              <svg className="w-3 h-3 opacity-40 mt-px" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7"/>
-              </svg>
-            </button>
-            <div className="absolute top-full left-0 hidden group-hover:block z-50 pt-2 min-w-[190px]">
-              <div className="bg-[#0d1f3c] border border-white/10 rounded-xl overflow-hidden shadow-2xl">
-                <Link href="/results"
-                  className="block px-4 py-3 text-sm text-white/60 hover:text-white hover:bg-white/5 transition-colors border-b border-white/5">
-                  {t('results')}
-                </Link>
-                <Link href="/members"
-                  className="block px-4 py-3 text-sm text-white/60 hover:text-white hover:bg-white/5 transition-colors border-b border-white/5">
-                  {t('riders')}
-                </Link>
-                <Link href="/members/directory"
-                  className="block px-4 py-3 text-sm text-white/60 hover:text-white hover:bg-white/5 transition-colors border-b border-white/5">
-                  {t('memberDirectory')}
-                </Link>
-                <Link href="/pantheon"
-                  className="block px-4 py-3 text-sm text-white/60 hover:text-white hover:bg-white/5 transition-colors border-b border-white/5">
-                  {t('pantheon')}
-                </Link>
-                <Link href="/community"
-                  className="block px-4 py-3 text-sm text-white/60 hover:text-white hover:bg-white/5 transition-colors border-b border-white/5">
-                  {t('community')}
-                </Link>
-                <Link href="/organizer-universe"
-                  className="block px-4 py-3 text-sm text-white/60 hover:text-white hover:bg-white/5 transition-colors border-b border-white/5">
-                  {t('organizerUniverse')}
-                </Link>
-                <Link href="/brevet-universe"
-                  className="block px-4 py-3 text-sm text-white/60 hover:text-white hover:bg-white/5 transition-colors">
-                  {t('brevetUniverse')}
-                </Link>
-              </div>
-            </div>
-          </div>
-          {/* Randonneuring dropdown */}
-          <div className="relative group">
-            <button className="text-white/60 hover:text-white text-sm transition-colors flex items-center gap-1">
-              {t('randonneuring')}
-              <svg className="w-3 h-3 opacity-40 mt-px" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7"/>
-              </svg>
-            </button>
-            <div className="absolute top-full left-0 hidden group-hover:block z-50 pt-2 min-w-[220px]">
-              <div className="bg-[#0d1f3c] border border-white/10 rounded-xl overflow-hidden shadow-2xl">
-                <Link href="/randonneuring"
-                  className="block px-4 py-3 text-sm text-white/60 hover:text-white hover:bg-white/5 transition-colors border-b border-white/5">
-                  {t('randonneuringHistory')}
-                </Link>
-                <Link href="/randonneuring/guide"
-                  className="block px-4 py-3 text-sm text-white/60 hover:text-white hover:bg-white/5 transition-colors border-b border-white/5">
-                  {t('practicalGuide')}
-                </Link>
-                <Link href="/randonneuring/acp-guide"
-                  className="block px-4 py-3 text-sm text-white/60 hover:text-white hover:bg-white/5 transition-colors border-b border-white/5">
-                  {t('acpGuide')}
-                </Link>
-                <Link href="/randonneuring/har-guide"
-                  className="block px-4 py-3 text-sm text-white/60 hover:text-white hover:bg-white/5 transition-colors">
-                  {t('harGuide')}
-                </Link>
-              </div>
-            </div>
-          </div>
-          <Link href="/about" className="text-white/60 hover:text-white text-sm transition-colors">
-            {t('about')}
-          </Link>
-        </div>
+        {logo}
+        {desktopLinks}
 
         {/* Desktop auth */}
         <div className="hidden sm:flex items-center gap-3">
@@ -382,10 +293,10 @@ if (isOrganizer && organizer) {
             <div className="flex items-center gap-3">
 
               {/*── Admin Cog ───────────────────────────────── */}
-                {user?.email === 'nikos.argiropoulos@gmail.com' && (
+              {user?.email === 'nikos.argiropoulos@gmail.com' && (
                 <Link href="/admin"
                   className="text-white/30 hover:text-white text-xs transition-colors">
-                ⚙️
+                  ⚙️
                 </Link>
               )}
 
@@ -441,89 +352,13 @@ if (isOrganizer && organizer) {
           )}
         </div>
 
-        {/* Mobile hamburger */}
-        <button className="sm:hidden text-white/60 hover:text-white"
-          onClick={() => setMenuOpen(!menuOpen)}>
-          {menuOpen ? (
-            <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-            </svg>
-          ) : (
-            <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16" />
-            </svg>
-          )}
-        </button>
+        {hamburger}
       </div>
 
       {/* Mobile cyclist menu */}
       {menuOpen && (
         <div className="sm:hidden mt-4 pb-4 border-t border-white/10 pt-4 flex flex-col gap-4">
-          <div className="flex items-center justify-between">
-            <span className="text-white/30 text-xs font-semibold uppercase tracking-wider">{t('brevets')}</span>
-            <LanguageSwitcher compact />
-          </div>
-          <div className="flex flex-col gap-2 -mt-2">
-            <div className="pl-3 border-l border-white/10 flex flex-col gap-2">
-              <Link href="/brevets" className="text-white/60 hover:text-white text-sm transition-colors"
-                onClick={() => setMenuOpen(false)}>{t('brevetsSchedule')}</Link>
-              <Link href="/brevets/overview" className="text-white/60 hover:text-white text-sm transition-colors"
-                onClick={() => setMenuOpen(false)}>{t('brevetsMap')}</Link>
-              <Link href="/history" className="text-white/60 hover:text-white text-sm transition-colors"
-                onClick={() => setMenuOpen(false)}>{t('history')}</Link>
-              <Link href="/live" className="text-white/60 hover:text-white text-sm transition-colors"
-                onClick={() => setMenuOpen(false)}>{t('liveTracking')}</Link>
-            </div>
-          </div>
-          <div className="flex flex-col gap-2">
-            <span className="text-white/30 text-xs font-semibold uppercase tracking-wider">{t('stats')}</span>
-            <div className="pl-3 border-l border-white/10 flex flex-col gap-2">
-              <Link href="/results" className="text-white/60 hover:text-white text-sm transition-colors"
-                onClick={() => setMenuOpen(false)}>{t('results')}</Link>
-              <Link href="/members" className="text-white/60 hover:text-white text-sm transition-colors"
-                onClick={() => setMenuOpen(false)}>{t('riders')}</Link>
-              <Link href="/members/directory" className="text-white/60 hover:text-white text-sm transition-colors"
-                onClick={() => setMenuOpen(false)}>{t('memberDirectory')}</Link>
-              <Link href="/pantheon" className="text-white/60 hover:text-white text-sm transition-colors"
-                onClick={() => setMenuOpen(false)}>{t('pantheon')}</Link>
-              <Link href="/community" className="text-white/60 hover:text-white text-sm transition-colors"
-                onClick={() => setMenuOpen(false)}>{t('community')}</Link>
-              <Link href="/organizer-universe" className="text-white/60 hover:text-white text-sm transition-colors"
-                onClick={() => setMenuOpen(false)}>{t('organizerUniverse')}</Link>
-              <Link href="/brevet-universe" className="text-white/60 hover:text-white text-sm transition-colors"
-                onClick={() => setMenuOpen(false)}>{t('brevetUniverse')}</Link>
-            </div>
-          </div>
-          <Link href="/about"
-            className="text-white/60 hover:text-white text-sm transition-colors"
-            onClick={() => setMenuOpen(false)}>
-            {t('about')}
-          </Link>
-          <div className="flex flex-col gap-2">
-            <span className="text-white/30 text-xs font-semibold uppercase tracking-wider">{t('randonneuring')}</span>
-            <div className="pl-3 border-l border-white/10 flex flex-col gap-2">
-              <Link href="/randonneuring"
-                className="text-white/60 hover:text-white text-sm transition-colors"
-                onClick={() => setMenuOpen(false)}>
-                {t('randonneuringHistory')}
-              </Link>
-              <Link href="/randonneuring/guide"
-                className="text-white/60 hover:text-white text-sm transition-colors"
-                onClick={() => setMenuOpen(false)}>
-                {t('practicalGuide')}
-              </Link>
-              <Link href="/randonneuring/acp-guide"
-                className="text-white/60 hover:text-white text-sm transition-colors"
-                onClick={() => setMenuOpen(false)}>
-                {t('acpGuide')}
-              </Link>
-              <Link href="/randonneuring/har-guide"
-                className="text-white/60 hover:text-white text-sm transition-colors"
-                onClick={() => setMenuOpen(false)}>
-                {t('harGuide')}
-              </Link>
-            </div>
-          </div>
+          {mobileLinks}
 
           {/* Mobile auth section */}
           <div className="flex flex-col gap-3 pt-2 border-t border-white/10">
@@ -533,7 +368,7 @@ if (isOrganizer && organizer) {
                 <Link
                   href="/profile"
                   className="flex items-center gap-3 text-white font-semibold text-sm"
-                  onClick={() => setMenuOpen(false)}
+                  onClick={closeAll}
                 >
                   {user.image ? (
                     <img
@@ -565,7 +400,7 @@ if (isOrganizer && organizer) {
                 href="/login"
                 className="bg-cyan-500 hover:bg-cyan-400 text-black font-bold
                   text-sm px-4 py-2 rounded-full transition-colors text-center"
-                onClick={() => setMenuOpen(false)}
+                onClick={closeAll}
               >
                 {t('signInWithGoogle')}
               </Link>

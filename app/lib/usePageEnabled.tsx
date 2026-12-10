@@ -16,32 +16,48 @@ let cachedPagesEnabled: Record<string, boolean> | null = null;
 let cacheTimestamp = 0;
 const CACHE_TTL = 10 * 60 * 1000; // 10 minutes
 
+let inflight: Promise<Record<string, boolean>> | null = null;
+
+// One read shared by the nav and every gated page; fails open (all enabled).
+function loadPagesEnabled(): Promise<Record<string, boolean>> {
+  if (cachedPagesEnabled !== null && Date.now() - cacheTimestamp < CACHE_TTL) {
+    return Promise.resolve(cachedPagesEnabled);
+  }
+  inflight ??= getDoc(doc(db, 'app_content', 'settings'))
+    .then(snap => (snap.exists() ? (snap.data().pagesEnabled ?? {}) : {}) as Record<string, boolean>)
+    .catch(() => ({}) as Record<string, boolean>)
+    .then(pagesEnabled => {
+      cachedPagesEnabled = pagesEnabled;
+      cacheTimestamp = Date.now();
+      inflight = null;
+      return pagesEnabled;
+    });
+  return inflight;
+}
+
 export function usePageEnabled(pageKey: string): boolean | null {
   const [enabled, setEnabled] = useState<boolean | null>(null);
 
   useEffect(() => {
-    if (cachedPagesEnabled !== null && Date.now() - cacheTimestamp < CACHE_TTL) {
-      setEnabled(cachedPagesEnabled[pageKey] !== false);
-      return;
-    }
-
-    getDoc(doc(db, 'app_content', 'settings'))
-      .then(snap => {
-        const pagesEnabled: Record<string, boolean> = snap.exists()
-          ? (snap.data().pagesEnabled ?? {})
-          : {};
-        cachedPagesEnabled = pagesEnabled;
-        cacheTimestamp = Date.now();
-        setEnabled(pagesEnabled[pageKey] !== false);
-      })
-      .catch(() => {
-        cachedPagesEnabled = {};
-        cacheTimestamp = Date.now();
-        setEnabled(true); // fail open
-      });
+    let alive = true;
+    loadPagesEnabled().then(p => { if (alive) setEnabled(p[pageKey] !== false); });
+    return () => { alive = false; };
   }, [pageKey]);
 
   return enabled;
+}
+
+/** The whole pagesEnabled map ({} until loaded, so nothing is hidden meanwhile). */
+export function usePagesEnabled(): Record<string, boolean> {
+  const [pages, setPages] = useState<Record<string, boolean>>(cachedPagesEnabled ?? {});
+
+  useEffect(() => {
+    let alive = true;
+    loadPagesEnabled().then(p => { if (alive) setPages(p); });
+    return () => { alive = false; };
+  }, []);
+
+  return pages;
 }
 
 // ── ComingSoon component — use when page is disabled ──────────────

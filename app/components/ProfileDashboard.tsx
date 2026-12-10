@@ -27,9 +27,10 @@
 // DEPENDENCIES: BrevetCards.tsx (YearCard + ClubsProvider), ProfileSections.tsx
 // LOGOS: /public/logos/{lepoteId}.png and /public/logos/{harId}.png
 
-import { useState, useMemo, useRef, useEffect } from 'react';
+import { useState, useMemo, useRef, useEffect, useCallback } from 'react';
 import { useTranslations, useLocale } from 'next-intl';
 import { YearCard, ClubsProvider } from './BrevetCards';
+import BrevetInventory from './BrevetInventory';
 import { OrosimaDiadomon, TaksidiXrono, Epiteugmata, FondDeCulotteCard, NextGoalCard } from './ProfileSections';
 
 // ── Types ─────────────────────────────────────────────────────────────────────
@@ -1152,6 +1153,16 @@ export function FilteredProfile({ member }: { member: MemberProfile }) {
     Object.keys(filtered).sort((a,b) => b.localeCompare(a)),
   [filtered]);
 
+  const [inventoryOpen, setInventoryOpen] = useState(false);
+  const [jump, setJump] = useState<{ year: string; n: number } | null>(null);
+  const closeInventory = useCallback(() => setInventoryOpen(false), []);
+  const pickYear = useCallback((year: string) => {
+    setInventoryOpen(false);
+    setJump(prev => ({ year, n: (prev?.n ?? 0) + 1 }));
+    requestAnimationFrame(() =>
+      document.getElementById(`year-card-${year}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+  }, []);
+
   return (
     <div>
       {/* Club filter toggles */}
@@ -1191,19 +1202,35 @@ export function FilteredProfile({ member }: { member: MemberProfile }) {
         background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.1)',
         borderRadius: 16, padding: '20px', marginBottom: 20,
       }}>
-        <h2 style={{ color: '#fff', fontWeight: 700, fontSize: 20, margin: '0 0 16px' }}>
-          {t('historyHeading', { count: sortedYears.length })}
-        </h2>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12, margin: '0 0 16px' }}>
+          <h2 style={{ color: '#fff', fontWeight: 700, fontSize: 20, margin: 0, flex: 1 }}>
+            {t('historyHeading', { count: sortedYears.length })}
+          </h2>
+          {brevets > 0 && (
+            <button type="button" onClick={() => setInventoryOpen(true)}
+              className="rounded-lg border border-white/15 bg-white/5 px-3 py-1.5 text-xs font-semibold text-white/80 transition-colors hover:border-white/30 hover:text-white">
+              ☰ {t('inventoryButton')}
+            </button>
+          )}
+        </div>
         <ClubsProvider>
           {sortedYears.length === 0 ? (
             <p style={{ color: 'rgba(255,255,255,0.3)', fontSize: 13 }}>{t('noHistoryFound')}</p>
           ) : (
             sortedYears.map(year => (
-              <YearCard key={year} year={year} data={filtered[year]} />
+              // A pick from the inventory remounts that card open.
+              <div key={year === jump?.year ? `${year}-${jump.n}` : year} id={`year-card-${year}`}
+                style={{ scrollMarginTop: 96 }}>
+                <YearCard year={year} data={filtered[year]} defaultOpen={year === jump?.year} />
+              </div>
             ))
           )}
         </ClubsProvider>
       </div>
+
+      {inventoryOpen && (
+        <BrevetInventory history={filtered} onClose={closeInventory} onPickYear={pickYear} />
+      )}
     </div>
   );
 }

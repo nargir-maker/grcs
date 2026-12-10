@@ -1148,8 +1148,8 @@ function EventsScrollRail({ events }: { events: BrevetEvent[] }) {
 // ClubsProvider fetches clubs once from Firestore, builds a name→id map,
 // and all YearCard/BrevetCard children resolve logos via /logos/{clubId}.png.
 // ══════════════════════════════════════════════════════════════════════════════
-export function YearCard({ year, data }: { year: string; data: YearData }) {
-  const [open, setOpen] = useState(false);
+export function YearCard({ year, data, defaultOpen = false }: { year: string; data: YearData; defaultOpen?: boolean }) {
+  const [open, setOpen] = useState(defaultOpen);
   const t = useTranslations('brevetCards');
   const locale = useLocale();
   const dateLocale = locale === 'el' ? 'el-GR' : 'en-US';
