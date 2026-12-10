@@ -14,6 +14,9 @@ import { isNightStart } from '@/app/lib/nightStart';
 import { useInterestedBrevets } from '@/app/lib/useInterestedBrevets';
 import { useGpxUpdatedDate, normalizeGpxUrl } from '@/app/lib/gpxDates';
 import RouteTraceBanner from '@/app/components/RouteTraceBanner';
+import type { ResupplyPin } from '@/app/components/ResupplySection';
+
+const ResupplySection = dynamic(() => import('@/app/components/ResupplySection'), { ssr: false });
 
 
 // Turns bare URLs (http(s):// or www.) inside plain text into clickable links.
@@ -683,6 +686,7 @@ export default function BrevetDetailPage() {
   const [showForm, setShowForm] = useState(false);
   const [scrubberKm, setScrubberKm] = useState<number | null>(null);
   const handleScrub = useCallback((km: number | null) => setScrubberKm(km), []);
+  const [resupplyPins, setResupplyPins] = useState<ResupplyPin[]>([]);
   const { isInterested, toggle: toggleFavorite } = useInterestedBrevets();
   const { date: gpxUpdatedAt, isRecent: gpxUpdatedRecently } = useGpxUpdatedDate(brevet?.gpxUrl);
 
@@ -962,7 +966,7 @@ export default function BrevetDetailPage() {
             <div className="mt-6">
               <BrevetMap gpxUrl={brevet.gpxUrl} startCoords={brevet.startCoords}
                 finishCoords={brevet.finishCoords} controls={brevet.controls}
-                scrubberKm={scrubberKm} startDate={startDate ?? undefined} />
+                scrubberKm={scrubberKm} startDate={startDate ?? undefined} pois={resupplyPins} />
             </div>
           )}
           {gpxUpdatedAt && (
@@ -1018,6 +1022,11 @@ export default function BrevetDetailPage() {
             startDate={startDate}
             distanceKm={brevet.distance}
           />
+        )}
+
+        {/* ── RESUPPLY STOPS ── */}
+        {brevet.gpxUrl && (
+          <ResupplySection brevetId={id} gpxUrl={brevet.gpxUrl} onPins={setResupplyPins} />
         )}
 
 {/* ── WEATHER STRIP ── */}

@@ -249,6 +249,8 @@ interface BrevetMapProps {
   controls?: { km: number; name: string; lat: number; lng: number }[];
   scrubberKm?: number | null;
   startDate?: Date;
+  /** Extra points (resupply stops) drawn as small coloured dots on the inline map. */
+  pois?: { lat: number; lng: number; color: string; label: string }[];
 }
 
 interface ParsedCoord {
@@ -732,7 +734,7 @@ function FullscreenMap({
 
 // ── Main component ────────────────────────────────────────────────────────────
 export default function BrevetMap({
-  gpxUrl, startCoords, finishCoords, controls = [], scrubberKm, startDate,
+  gpxUrl, startCoords, finishCoords, controls = [], scrubberKm, startDate, pois,
 }: BrevetMapProps) {
   const mapRef         = useRef<HTMLDivElement>(null);
   const mapInstanceRef = useRef<any>(null);
@@ -785,6 +787,18 @@ export default function BrevetMap({
     addWeatherMarkers(map, L, parsedCoords, startDate, windAbortRef, setWeatherSource);
     return () => { windAbortRef.current = true; };
   }, [mapReady, startDate, parsedCoords]);
+
+  useEffect(() => {
+    const map = mapInstanceRef.current;
+    const L   = LRef.current;
+    if (!mapReady || !map || !L || !pois?.length) return;
+    const layer = L.layerGroup(pois.map(p =>
+      L.circleMarker([p.lat, p.lng], {
+        radius: 5, color: '#fff', weight: 1.5, fillColor: p.color, fillOpacity: 0.95,
+      }).bindTooltip(p.label.replace(/[<>&]/g, ''), { direction: 'top' })
+    )).addTo(map);
+    return () => { map.removeLayer(layer); };
+  }, [mapReady, pois]);
 
   useEffect(() => {
     const marker = dotMarkerRef.current;

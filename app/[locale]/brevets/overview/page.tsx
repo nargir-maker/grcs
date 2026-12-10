@@ -13,6 +13,7 @@ import { usePageEnabled, ComingSoon } from '@/app/lib/usePageEnabled';
 import { TILE_STYLES, DEFAULT_STYLE, TileSwitcher } from '@/app/components/BrevetMap';
 import { getPublicMembers, type RawMemberDoc } from '@/app/lib/publicMembersCache';
 import { normalizeGpxUrl } from '@/app/lib/gpxDates';
+import { REGIONS, classifyRegion, useRegionGeo } from '@/app/lib/regions';
 
 // Same distance→color convention as the mobile app's history chart, kept in
 // sync across both platforms.
@@ -102,80 +103,10 @@ function matchesClubFilter(club: Club, filter: 'all' | 'har' | 'lepote'): boolea
   return club === 'lepote' || club === 'both';
 }
 
-// The 13 official Greek administrative regions (Περιφέρειες), north-to-south /
-// west-to-east. `id` matches the "name" property in the bundled boundary GeoJSON.
-const REGIONS: { id: string; key: string }[] = [
-  { id: 'East Macedonia and Thrace', key: 'regionEastMacedoniaThrace' },
-  { id: 'Central Macedonia',         key: 'regionCentralMacedonia' },
-  { id: 'West Macedonia',            key: 'regionWestMacedonia' },
-  { id: 'Epirus',                    key: 'regionEpirus' },
-  { id: 'Thessaly',                  key: 'regionThessaly' },
-  { id: 'Ionian Islands',            key: 'regionIonianIslands' },
-  { id: 'Western Greece',            key: 'regionWesternGreece' },
-  { id: 'Central Greece',            key: 'regionCentralGreece' },
-  { id: 'Attica',                    key: 'regionAttica' },
-  { id: 'Peloponnese',               key: 'regionPeloponnese' },
-  { id: 'North Aegean',              key: 'regionNorthAegean' },
-  { id: 'South Aegean',              key: 'regionSouthAegean' },
-  { id: 'Crete',                     key: 'regionCrete' },
-];
-
+// Regions, classification and the boundary loader live in app/lib/regions.ts,
+// shared with the /brevets list filter.
 function matchesRegionFilter(region: string | null, filter: string): boolean {
   return filter === 'all' || region === filter;
-}
-
-// Ray-casting point-in-polygon, GeoJSON [lng,lat] winding, Polygon + MultiPolygon.
-function pointInRing(pt: [number, number], ring: [number, number][]): boolean {
-  const [x, y] = pt;
-  let inside = false;
-  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-    const [xi, yi] = ring[i], [xj, yj] = ring[j];
-    const intersect = (yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi;
-    if (intersect) inside = !inside;
-  }
-  return inside;
-}
-function pointInFeature(pt: [number, number], geometry: any): boolean {
-  const polys = geometry.type === 'Polygon' ? [geometry.coordinates] : geometry.coordinates;
-  for (const poly of polys) {
-    const [outer, ...holes] = poly;
-    if (pointInRing(pt, outer) && !holes.some((h: [number, number][]) => pointInRing(pt, h))) return true;
-  }
-  return false;
-}
-function distPointToSegment(px: number, py: number, ax: number, ay: number, bx: number, by: number): number {
-  const dx = bx - ax, dy = by - ay;
-  const len2 = dx * dx + dy * dy;
-  let t = len2 === 0 ? 0 : ((px - ax) * dx + (py - ay) * dy) / len2;
-  t = Math.max(0, Math.min(1, t));
-  return Math.hypot(px - (ax + t * dx), py - (ay + t * dy));
-}
-function minDistToFeature(pt: [number, number], geometry: any): number {
-  const polys = geometry.type === 'Polygon' ? [geometry.coordinates] : geometry.coordinates;
-  let min = Infinity;
-  for (const poly of polys) {
-    for (const ring of poly) {
-      for (let i = 0; i < ring.length - 1; i++) {
-        min = Math.min(min, distPointToSegment(pt[0], pt[1], ring[i][0], ring[i][1], ring[i + 1][0], ring[i + 1][1]));
-      }
-    }
-  }
-  return min;
-}
-// Point-in-polygon against the region boundaries, falling back to "nearest region"
-// for coastal towns that sit just outside the (simplified) coastline.
-function classifyRegion(lat: number, lng: number, geo: any): string | null {
-  if (!geo) return null;
-  const pt: [number, number] = [lng, lat];
-  for (const f of geo.features) {
-    if (pointInFeature(pt, f.geometry)) return f.properties.name;
-  }
-  let best: string | null = null, bestDist = Infinity;
-  for (const f of geo.features) {
-    const d = minDistToFeature(pt, f.geometry);
-    if (d < bestDist) { bestDist = d; best = f.properties.name; }
-  }
-  return best;
 }
 
 // Keep each polyline light — an overview map doesn't need full GPS precision.
@@ -230,7 +161,6 @@ export default function BrevetsOverviewPage() {
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [clubFilter, setClubFilter] = useState<'all' | 'har' | 'lepote'>('all');
   const [regionFilter, setRegionFilter] = useState<string>('all');
-  const [regionGeo, setRegionGeo] = useState<any>(null);
   const [activeStyle, setActiveStyle] = useState<string>(DEFAULT_STYLE);
   const [clubNames, setClubNames] = useState<Record<string, string>>({});
   const [publicMembers, setPublicMembers] = useState<RawMemberDoc[] | null>(null);
@@ -247,16 +177,8 @@ export default function BrevetsOverviewPage() {
     return () => { cancelled = true; };
   }, []);
 
-  // Region-boundary GeoJSON for the geo filter — fetched once as a static asset,
-  // not bundled into the JS, since it's only needed on this page.
-  useEffect(() => {
-    let cancelled = false;
-    fetch('/data/greece-regions.geojson')
-      .then(res => res.json())
-      .then(data => { if (!cancelled) setRegionGeo(data); })
-      .catch(() => {});
-    return () => { cancelled = true; };
-  }, []);
+  // Region boundaries for the geo filter (static asset, fetched once per tab).
+  const regionGeo = useRegionGeo();
 
   // Classify each route's start point into a region once the boundaries are loaded.
   const regionByRouteId = useMemo(() => {

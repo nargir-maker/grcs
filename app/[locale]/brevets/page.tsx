@@ -1,6 +1,6 @@
 'use client';
 
-import { Suspense, useEffect, useRef, useState } from 'react';
+import { Suspense, useEffect, useRef, useState, type RefObject } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { db } from '@/app/lib/firebase';
 import { collection, getDocs, query, where } from 'firebase/firestore';
@@ -10,6 +10,7 @@ import { useInterestedBrevets } from '@/app/lib/useInterestedBrevets';
 import { normalizeGpxUrl } from '@/app/lib/gpxDates';
 import { distanceBucket, inNextDays } from '@/app/lib/brevetSchedule';
 import { useLocalPref } from '@/app/lib/useLocalPref';
+import { REGIONS, parseCoords, regionForCoords, useRegionGeo } from '@/app/lib/regions';
 import {
   BREVET_VIEWS, BrevetCalendar, CompactBrevetList, ViewSwitch, type BrevetView,
 } from '@/app/components/BrevetScheduleViews';
@@ -100,6 +101,7 @@ interface Brevet {
   hasMedal: boolean;
   medalCost: number;
   closeTimeIso: string;
+  startCoords: string;
 }
 
 type CertCategory = 'ACP' | 'HAR' | 'BOTH';
@@ -115,6 +117,30 @@ const diffKeyOf = (label: string) => Object.keys(DIFF_KEYS).find((k) => DIFF_KEY
 // monthFilter value for «Έως · N ημ.» (running now or starting within N days).
 const MONTH_NEXT = -1;
 const NEXT_WINDOWS = ['7', '14', '30'] as const;
+
+// «Περιοχή»: URL slug per region ("regionCentralGreece" → "centralgreece").
+const regionSlug = (key: string) => key.replace(/^region/, '').toLowerCase();
+// «Κοντά μου» radii, straight line to the start (same as the app).
+const NEAR_KM = [50, 100, 150, 200] as const;
+
+function haversineKm(a: [number, number], b: [number, number]): number {
+  const rad = Math.PI / 180;
+  const dLat = (b[0] - a[0]) * rad, dLng = (b[1] - a[1]) * rad;
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(a[0] * rad) * Math.cos(b[0] * rad) * Math.sin(dLng / 2) ** 2;
+  return 12742 * Math.asin(Math.sqrt(h));
+}
+
+// Closes a dropdown on a click outside its wrapper (setOpen: a stable state setter).
+function useOutsideClose(ref: RefObject<HTMLElement | null>, open: boolean, setOpen: (open: boolean) => void) {
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: MouseEvent) => {
+      if (!ref.current?.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener('mousedown', onDown);
+    return () => document.removeEventListener('mousedown', onDown);
+  }, [ref, open, setOpen]);
+}
 
 function certCategory(b: Brevet): CertCategory {
   const certNorm = b.certification.toUpperCase().replace(/\./g, '').trim();
@@ -159,6 +185,7 @@ export default function BrevetsPage() {
 
 function BrevetsPageInner() {
   const t = useTranslations('brevets');
+  const tr = useTranslations('brevetsOverview'); // region names
   const locale = useLocale();
   const dateLocale = locale === 'el' ? 'el-GR' : 'en-US';
   const sp = useSearchParams();
@@ -196,6 +223,18 @@ function BrevetsPageInner() {
   });
   const [organizerFilter, setOrganizerFilter] = useState<string | null>(() => sp.get('organizer'));
   const [isOrganizerView, setIsOrganizerView] = useState(() => !!sp.get('organizer'));
+  // GeoJSON region names (REGIONS[].id); URL `region=` holds their slugs.
+  const [regionFilter, setRegionFilter] = useState<string[]>(() => {
+    const slugs = (sp.get('region') ?? '').split(',');
+    return REGIONS.filter((r) => slugs.includes(regionSlug(r.key))).map((r) => r.id);
+  });
+  // «Κοντά μου» depends on this device's position, so it stays out of the URL.
+  const [nearKm, setNearKm] = useState<number | null>(null);
+  const [myPos, setMyPos] = useState<[number, number] | null>(null);
+  const [locError, setLocError] = useState<string | null>(null);
+  const [regionMenuOpen, setRegionMenuOpen] = useState(false);
+  const regionMenuRef = useRef<HTMLDivElement>(null);
+  const regionGeo = useRegionGeo(regionFilter.length > 0 || regionMenuOpen);
 
   // ── View + «Έως» window, remembered on this device like the app does ──
   const [view, setView] = useLocalPref<BrevetView>('brevets_view', 'cards', BREVET_VIEWS);
@@ -222,23 +261,19 @@ function BrevetsPageInner() {
     if (difficultyFilter) p.set('diff', diffKeyOf(difficultyFilter) ?? '');
     if (certFilter) p.set('cert', certFilter);
     if (organizerFilter) p.set('organizer', organizerFilter);
+    if (regionFilter.length) {
+      p.set('region', REGIONS.filter((r) => regionFilter.includes(r.id)).map((r) => regionSlug(r.key)).join(','));
+    }
     if (search.trim()) p.set('q', search.trim());
     const qs = p.toString();
     const url = `${window.location.pathname}${qs ? `?${qs}` : ''}`;
     if (url !== `${window.location.pathname}${window.location.search}`) {
       window.history.replaceState(window.history.state, '', url);
     }
-  }, [yearFilter, monthFilter, filter, difficultyFilter, certFilter, organizerFilter, search, nowYear]);
+  }, [yearFilter, monthFilter, filter, difficultyFilter, certFilter, organizerFilter, regionFilter, search, nowYear]);
 
-  // Close the «Έως» menu on an outside click.
-  useEffect(() => {
-    if (!nextMenuOpen) return;
-    const onDown = (e: MouseEvent) => {
-      if (!nextMenuRef.current?.contains(e.target as Node)) setNextMenuOpen(false);
-    };
-    document.addEventListener('mousedown', onDown);
-    return () => document.removeEventListener('mousedown', onDown);
-  }, [nextMenuOpen]);
+  useOutsideClose(nextMenuRef, nextMenuOpen, setNextMenuOpen);
+  useOutsideClose(regionMenuRef, regionMenuOpen, setRegionMenuOpen);
 
   useEffect(() => {
     let cancelled = false;
@@ -325,6 +360,7 @@ function BrevetsPageInner() {
             hasMedal:        extra.hasMedal === true,
             medalCost:       parseFloat(extra.medalCost?.toString() ?? '0') || 0,
             closeTimeIso:    extra.closeTimeIso?.toString() ?? '',
+            startCoords:     route.startCoords?.toString() ?? '',
           });
         });
 
@@ -354,6 +390,13 @@ function BrevetsPageInner() {
     (difficultyFilter === null || b.difficultyLabel === difficultyFilter) &&
     (certFilter === null || certCategory(b) === certFilter) &&
     (organizerFilter === null || b.organizerId === organizerFilter) &&
+    // No start coords → no region: such brevets drop out once a region is picked.
+    (regionFilter.length === 0 || regionFilter.includes(regionForCoords(b.startCoords, regionGeo) ?? '')) &&
+    // Until the first position fix the list stays unfiltered (chip says «Εντοπισμός…»).
+    (nearKm === null || myPos === null || (() => {
+      const s = parseCoords(b.startCoords);
+      return !!s && haversineKm(myPos, s) <= nearKm;
+    })()) &&
     (q === '' ||
       b.title.toLowerCase().includes(q) ||
       b.start.toLowerCase().includes(q) ||
@@ -405,7 +448,51 @@ function BrevetsPageInner() {
     setNextMenuOpen(false);
   }
 
-  const activeFilterCount = [filter, difficultyFilter, monthFilter, certFilter].filter((v) => v !== null).length;
+  // «Κοντά μου» and the regions are alternatives: picking one clears the other.
+  function toggleRegion(id: string) {
+    setRegionFilter((cur) => (cur.includes(id) ? cur.filter((r) => r !== id) : [...cur, id]));
+    setNearKm(null);
+  }
+
+  function pickNear(km: number) {
+    if (nearKm === km) { setNearKm(null); return; }
+    setNearKm(km);
+    setRegionFilter([]);
+    setLocError(null);
+    if (!navigator.geolocation) { setNearKm(null); setLocError(t('nearMeNoFix')); return; }
+    navigator.geolocation.getCurrentPosition(
+      (pos) => setMyPos([pos.coords.latitude, pos.coords.longitude]),
+      (err) => {
+        // Keep an earlier fix if there is one; otherwise switch the filter off
+        // instead of leaving the list unfiltered behind a lit chip.
+        if (myPos) return;
+        setNearKm(null);
+        setLocError(t(err.code === err.PERMISSION_DENIED ? 'nearMePermission' : 'nearMeNoFix'));
+      },
+      { enableHighAccuracy: false, timeout: 10000, maximumAge: 10 * 60 * 1000 },
+    );
+  }
+
+  const regionChipLabel = nearKm !== null
+    ? (myPos === null ? t('locating') : `≤ ${nearKm} km`)
+    : regionFilter.length === 0 ? t('all')
+    : regionFilter.length === 1 ? tr(REGIONS.find((r) => r.id === regionFilter[0])?.key ?? '')
+    : t('regionsCount', { count: regionFilter.length });
+
+  // Brevets per region for the loaded season (shown in the menu).
+  const regionCounts: Record<string, number> = {};
+  if (regionMenuOpen && regionGeo) {
+    for (const b of brevets) {
+      const r = regionForCoords(b.startCoords, regionGeo);
+      if (r) regionCounts[r] = (regionCounts[r] ?? 0) + 1;
+    }
+  }
+
+  const regionActive = regionFilter.length > 0 || nearKm !== null;
+  const activeFilterCount = [filter, difficultyFilter, monthFilter, certFilter].filter((v) => v !== null).length
+    + (regionActive ? 1 : 0);
+  // A picked region can't be matched until the boundaries arrive.
+  const waitingForRegions = regionFilter.length > 0 && !regionGeo;
 
   const hasCoOrg = (b: Brevet) =>
     b.coOrganizerId && b.coOrganizerId !== '' && b.coOrganizerId !== '0';
@@ -671,6 +758,84 @@ function BrevetsPageInner() {
             ))}
           </div>
 
+          {/* Region / «Κοντά μου» — by start point, like the app's chip */}
+          <div className="flex gap-2 flex-wrap items-center">
+            <span className="text-white/30 text-xs w-16">{t('regionLabel')}</span>
+            <div ref={regionMenuRef} className="relative">
+              <button
+                type="button"
+                onClick={() => setRegionMenuOpen((o) => !o)}
+                aria-haspopup="dialog"
+                aria-expanded={regionMenuOpen}
+                className={`flex items-center gap-1 pl-3 pr-2 py-2 rounded-lg text-xs font-bold border transition-colors ${
+                  nearKm !== null ? 'bg-orange-400 text-black border-transparent'
+                  : regionFilter.length > 0 ? 'bg-cyan-500 text-black border-transparent'
+                  : 'bg-white/5 text-white/60 hover:text-white border-white/10'}`}
+              >
+                {regionChipLabel}
+                <span aria-hidden className="text-[10px]">▾</span>
+              </button>
+              {regionMenuOpen && (
+                <div
+                  role="dialog"
+                  aria-label={t('regionLabel')}
+                  className="absolute left-0 top-full mt-1 z-30 w-[340px] max-w-[calc(100vw-3rem)] rounded-lg border
+                    border-white/10 bg-[#0D2846] shadow-xl shadow-black/40 p-3"
+                >
+                  <p className="text-[11px] text-white/50 mb-2">{t('regionSubtitle', { year: yearFilter ?? t('yearAll') })}</p>
+                  <p className="text-xs text-white/70 mb-1.5">{t('nearMe')}</p>
+                  <div className="grid grid-cols-4 gap-1.5 mb-3">
+                    {NEAR_KM.map((km) => (
+                      <button
+                        key={km}
+                        type="button"
+                        aria-pressed={nearKm === km}
+                        onClick={() => pickNear(km)}
+                        className={`py-2 rounded-lg text-xs font-bold border transition-colors ${
+                          nearKm === km ? 'bg-orange-400 text-black border-transparent'
+                          : 'bg-white/5 text-orange-300/80 hover:text-orange-200 border-white/10'}`}
+                      >
+                        {km} km
+                      </button>
+                    ))}
+                  </div>
+                  <p className="text-xs text-white/70 mb-1.5">{t('regionsHeading')}</p>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    {REGIONS.map((r) => {
+                      const on = regionFilter.includes(r.id);
+                      return (
+                        <button
+                          key={r.id}
+                          type="button"
+                          aria-pressed={on}
+                          onClick={() => toggleRegion(r.id)}
+                          className={`px-2 py-2 rounded-lg text-xs text-left border transition-colors ${
+                            on ? 'bg-cyan-500 text-black font-bold border-transparent'
+                            : 'bg-white/5 text-white/70 hover:text-white border-white/10'}`}
+                        >
+                          {tr(r.key)}
+                          <span className={on ? 'text-black/60' : 'text-white/35'}>
+                            {' · '}{regionGeo ? (regionCounts[r.id] ?? 0) : '…'}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                  {regionActive && (
+                    <button
+                      type="button"
+                      onClick={() => { setRegionFilter([]); setNearKm(null); }}
+                      className="mt-3 text-xs text-white/50 hover:text-white underline underline-offset-2"
+                    >
+                      {t('regionClear')}
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+            {locError && <span className="text-xs text-orange-300">{locError}</span>}
+          </div>
+
           {/* Month + «Έως» — the calendar picks its own month, so they rest dimmed there */}
           <div
             className={`flex gap-2 flex-wrap items-center transition-opacity ${isCalendar ? 'opacity-35 pointer-events-none' : ''}`}
@@ -801,7 +966,7 @@ function BrevetsPageInner() {
         {/* ── COUNT + VIEW SWITCH ── */}
         <div className="flex items-center justify-between gap-3 mb-4">
           <p className="text-white/50 text-sm">
-            {!loading && t('brevetsCountFiltered', {
+            {!loading && !waitingForRegions && t('brevetsCountFiltered', {
               filtered: isCalendar ? calMonthCount : filtered.length,
               total: brevets.length,
             })}
@@ -817,7 +982,7 @@ function BrevetsPageInner() {
         </div>
 
         {/* ── CONTENT ── */}
-        {loading ? (
+        {loading || waitingForRegions ? (
           <div className="flex items-center justify-center py-24">
             <div className="text-center">
               <div className="w-8 h-8 border-2 border-cyan-500
