@@ -35,6 +35,18 @@ interface BrevetEvent {
   participants: Participant[];
 }
 
+// A rider with a public profile, for the member-number search.
+interface Rider {
+  id: number;
+  displayName: string;
+  lepoteId: string;
+  harId: string;
+  keys: Set<string>; // BrevetEvent.key of every brevet in their history
+}
+
+const hasId = (id: string) => id !== '' && id !== '0';
+const MAX_RIDER_HITS = 8;
+
 interface Participant {
   displayName: string;
   lepoteId: string;
@@ -72,8 +84,11 @@ function parseDate(dt: string): Date {
   return new Date(1900, 0, 1);
 }
 
-function buildEvents(docs: any[], clubNameToId: Record<string, string>, clubIdToName: Record<string, string>): BrevetEvent[] {
+function buildEvents(
+  docs: any[], clubNameToId: Record<string, string>, clubIdToName: Record<string, string>,
+): { events: BrevetEvent[]; riders: Rider[] } {
   const map = new Map<string, BrevetEvent>();
+  const riders: Rider[] = [];
 
   for (const raw of docs) {
     const firstName = raw.name_el ?? '';
@@ -88,6 +103,7 @@ function buildEvents(docs: any[], clubNameToId: Record<string, string>, clubIdTo
       if (h) { const p = JSON.parse(h); hist = p.history ?? p; }
     } catch { continue; }
 
+    const keys = new Set<string>();
     for (const [yearStr, yd] of Object.entries(hist)) {
       for (const ev of ((yd as any).events ?? [])) {
         const name = (ev.n ?? '').trim();
@@ -95,6 +111,7 @@ function buildEvents(docs: any[], clubNameToId: Record<string, string>, clubIdTo
         if (!name || !date) continue;
 
         const key = `${name}||${date}`;
+        keys.add(key);
         if (!map.has(key)) {
           // Some events carry the club id instead of its name (as the app does,
           // resolve it through `clubs`).
@@ -118,9 +135,15 @@ function buildEvents(docs: any[], clubNameToId: Record<string, string>, clubIdTo
         map.get(key)!.participants.push({ displayName: display, lepoteId, harId, rideTime: ev.rt ?? '' });
       }
     }
+    if (keys.size && (hasId(lepoteId) || hasId(harId))) {
+      riders.push({ id: riders.length, displayName: display, lepoteId, harId, keys });
+    }
   }
 
-  return Array.from(map.values()).sort((a, b) => b.parsedDate.getTime() - a.parsedDate.getTime());
+  return {
+    events: Array.from(map.values()).sort((a, b) => b.parsedDate.getTime() - a.parsedDate.getTime()),
+    riders,
+  };
 }
 
 function CertBadge({ har, acp }: { har: string; acp: string }) {
@@ -136,6 +159,8 @@ export default function HistoryPage() {
   const t = useTranslations('history');
 
   const [events, setEvents]         = useState<BrevetEvent[]>([]);
+  const [riders, setRiders]         = useState<Rider[]>([]);
+  const [rider, setRider]           = useState<Rider | null>(null);
   const [loading, setLoading]       = useState(true);
   const [selected, setSelected]     = useState<BrevetEvent | null>(null);
   const [detailVis, setDetailVis]   = useState(false);
@@ -172,7 +197,9 @@ export default function HistoryPage() {
             if (t.length > 22) nm[t.slice(0, 22)] = d.id;
           });
         });
-        setEvents(buildEvents(docs, nm, idName));
+        const built = buildEvents(docs, nm, idName);
+        setEvents(built.events);
+        setRiders(built.riders);
         setLoading(false);
       })
       .catch(e => { console.error(e); setLoading(false); });
@@ -202,8 +229,30 @@ export default function HistoryPage() {
     return DIST_KEYS.filter(k => m.has(k)).map(k => [k, m.get(k)!] as const);
   }, [events]);
 
+  // Digits in the search = a ΛΕ.ΠΟ.Τ.Ε. or H.A.R. member number (as in the app):
+  // exact matches first, then numbers that start with what was typed.
+  // Typing a number with a rider already picked offers riders again (to switch).
+  const riderQuery = /^\d+$/.test(search.trim()) ? search.trim() : '';
+  const riderHits = useMemo(() => {
+    if (!riderQuery) return [];
+    const exact = riders.filter(r => r.lepoteId === riderQuery || r.harId === riderQuery);
+    const startNum = (r: Rider) => Math.min(...[r.lepoteId, r.harId]
+      .filter(id => hasId(id) && id.startsWith(riderQuery)).map(Number));
+    const prefix = riders
+      .filter(r => !exact.includes(r)
+        && ((hasId(r.lepoteId) && r.lepoteId.startsWith(riderQuery)) || (hasId(r.harId) && r.harId.startsWith(riderQuery))))
+      .sort((a, b) => startNum(a) - startNum(b));
+    return [...exact, ...prefix];
+  }, [riders, riderQuery]);
+
+  const pickRider = (r: Rider | null) => {
+    setRider(r);
+    if (r) setSearch('');
+  };
+
   const filtered = useMemo(() => {
     let list = events;
+    if (rider) list = list.filter(e => rider.keys.has(e.key));
     if (search.trim()) {
       const q = search.trim().toLowerCase();
       list = list.filter(e => e.name.toLowerCase().includes(q) || e.organizer.toLowerCase().includes(q));
@@ -212,7 +261,7 @@ export default function HistoryPage() {
     if (orgFilter !== null)  list = list.filter(e => e.organizer === orgFilter);
     if (distFilter !== null) list = list.filter(e => distKey(e.distance) === distFilter);
     return sortAsc ? [...list].reverse() : list;
-  }, [events, search, yearFilter, orgFilter, distFilter, sortAsc]);
+  }, [events, rider, search, yearFilter, orgFilter, distFilter, sortAsc]);
 
   const sortedParticipants = useMemo(() => {
     if (!selected) return [];
@@ -286,9 +335,47 @@ export default function HistoryPage() {
             )}
           </div>
 
+          {riderQuery && !loading && (
+            <div className="mb-3 rounded-2xl border border-white/10 bg-white/[0.03] p-2">
+              {riderHits.length === 0 ? (
+                <p className="px-3 py-2 text-xs text-white/40">{t('noRiderNumber', { number: riderQuery })}</p>
+              ) : (
+                <>
+                  <p className="px-3 pt-1 pb-1.5 text-[10.5px] font-bold uppercase tracking-wider text-cyan-400">{t('ridersHead')}</p>
+                  {riderHits.slice(0, MAX_RIDER_HITS).map(r => (
+                    <button key={r.id} type="button" onClick={() => pickRider(r)}
+                      className="w-full flex items-center gap-3 px-3 py-2 rounded-xl text-left hover:bg-white/5 transition-colors">
+                      <span className="text-white/50">👤</span>
+                      <span className="flex-1 min-w-0">
+                        <span className="block text-sm font-semibold text-white">{r.displayName}</span>
+                        <span className="block text-[11px] text-white/45">
+                          {[hasId(r.lepoteId) && `ΛΕ.ΠΟ.Τ.Ε. ${r.lepoteId}`, hasId(r.harId) && `H.A.R. ${r.harId}`].filter(Boolean).join(' · ')}
+                        </span>
+                      </span>
+                      <span className="text-[11px] text-white/45 tabular-nums">{t('riderBrevets', { count: r.keys.size })}</span>
+                      <span className="text-white/30">›</span>
+                    </button>
+                  ))}
+                  {riderHits.length > MAX_RIDER_HITS && (
+                    <p className="px-3 pt-1 text-[11px] text-white/35">{t('ridersMore', { count: riderHits.length - MAX_RIDER_HITS })}</p>
+                  )}
+                </>
+              )}
+            </div>
+          )}
+
           {!loading && (
             <div className="flex items-center gap-2 overflow-x-auto sm:overflow-visible sm:flex-wrap
               -mx-5 px-5 sm:mx-0 sm:px-0 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+
+              {rider && (
+                <div className="flex items-center gap-2 h-11 pl-3 pr-1 rounded-lg border border-cyan-400/60 bg-cyan-500/15 whitespace-nowrap flex-shrink-0">
+                  <span className="text-sm font-bold text-white">👤 {rider.displayName}</span>
+                  <span className="text-[11px] text-white/60 tabular-nums">{t('riderBrevets', { count: rider.keys.size })}</span>
+                  <button type="button" onClick={() => pickRider(null)} title={t('removeRider')} aria-label={t('removeRider')}
+                    className="px-2 text-white/60 hover:text-white text-base leading-none">✕</button>
+                </div>
+              )}
 
               {/* Year */}
               <FilterPill
@@ -381,9 +468,9 @@ export default function HistoryPage() {
                 </div>
               </FilterPill>
 
-              {(yearFilter !== null || distFilter !== null || orgFilter !== null || search) && (
+              {(yearFilter !== null || distFilter !== null || orgFilter !== null || search || rider) && (
                 <button type="button" title={t('clearFiltersTitle')}
-                  onClick={() => { setYearFilter(null); setDistFilter(null); setOrgFilter(null); setSearch(''); closeMenu(); }}
+                  onClick={() => { setYearFilter(null); setDistFilter(null); setOrgFilter(null); setSearch(''); setRider(null); closeMenu(); }}
                   className="h-11 px-3 rounded-lg text-sm font-bold text-white/55 hover:text-white whitespace-nowrap flex-shrink-0">
                   ✕ {t('clearFilters')}
                 </button>
