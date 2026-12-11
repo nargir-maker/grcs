@@ -223,7 +223,7 @@ function DayChip({ label, color }: { label: string; color: string }) {
 }
 
 export function BrevetCalendar({
-  season, year, month, selectedWeek, onSelectWeek, onShift, canPrev, canNext, locale, ...star
+  season, year, month, selectedWeek, onSelectWeek, onShift, canPrev, canNext, locale, footer, ...star
 }: {
   season: ScheduleBrevet[];         // the year's brevets, every filter but month / «Έως»
   year: number;
@@ -234,6 +234,7 @@ export function BrevetCalendar({
   canPrev: boolean;
   canNext: boolean;
   locale: string;
+  footer?: React.ReactNode;         // under the grid (the «Πλάνο SR» strip)
 } & StarProps) {
   const t = useTranslations('brevets');
   const touchX = useRef<number | null>(null);
@@ -381,6 +382,7 @@ export function BrevetCalendar({
             </button>
           );
         })}
+        {footer}
       </div>
 
       {/* Picked week */}

@@ -7,8 +7,10 @@ import { collection, getDocs, query, where } from 'firebase/firestore';
 import { usePageEnabled, ComingSoon } from '@/app/lib/usePageEnabled';
 import BrevetCard from '@/app/components/BrevetCard';
 import { useInterestedBrevets } from '@/app/lib/useInterestedBrevets';
+import { useMyHistory } from '@/app/lib/useMyHistory';
+import SrPlanStrip from '@/app/components/SrPlanStrip';
 import { normalizeGpxUrl } from '@/app/lib/gpxDates';
-import { distanceBucket, inNextDays } from '@/app/lib/brevetSchedule';
+import { dayKey, distanceBucket, inNextDays, mondayOf } from '@/app/lib/brevetSchedule';
 import { useLocalPref } from '@/app/lib/useLocalPref';
 import { REGIONS, parseCoords, regionForCoords, useRegionGeo } from '@/app/lib/regions';
 import {
@@ -212,6 +214,8 @@ function BrevetsPageInner() {
   const [calWeek, setCalWeek] = useState<string | null>(null);
 
   const { canStar, isInterested, toggle: toggleFavorite } = useInterestedBrevets();
+  // Signed-in rider's history (null = no linked member), for the «Πλάνο SR» strip.
+  const myHistory = useMyHistory();
 
   // Mirror the filters into the URL (replaceState: no history entry per click).
   useEffect(() => {
@@ -384,6 +388,13 @@ function BrevetsPageInner() {
   const calMonthCount = calSeason.filter((b) => new Date(b.date).getMonth() + 1 === calMonthShown).length;
   const canCalPrev = calMonthShown > 1 || calYear > minYear;
   const canCalNext = calMonthShown < 12 || calYear < maxYear;
+
+  // «Πλάνο SR»: tapping a slot shows that brevet's month and week.
+  function jumpCalTo(date: Date) {
+    if (date.getFullYear() !== calYear) return;
+    setCalMonth(date.getMonth() + 1);
+    setCalWeek(dayKey(mondayOf(date)));
+  }
 
   // Past December / before January the calendar rolls into the next / previous season.
   function shiftCalMonth(delta: 1 | -1) {
@@ -1017,6 +1028,17 @@ function BrevetsPageInner() {
             canPrev={canCalPrev}
             canNext={canCalNext}
             locale={dateLocale}
+            footer={myHistory && !isOrganizerView ? (
+              <SrPlanStrip
+                // The whole season, not the filtered list, so a filter never empties it.
+                season={brevets
+                  .filter((b) => b.date && new Date(b.date).getFullYear() === calYear)
+                  .map((b) => ({ ...b, club: certCategory(b) }))}
+                events={myHistory[String(calYear)] ?? []}
+                isStarred={isInterested}
+                onJump={jumpCalTo}
+              />
+            ) : undefined}
             {...star}
           />
         ) : filtered.length === 0 ? (
