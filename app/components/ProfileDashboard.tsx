@@ -55,30 +55,24 @@ interface MemberProfile {
 
 type Club = 'ALL' | 'ACP' | 'HAR';
 
-// ── Πάνθεον ranking types (subset of /api/pantheon response) ───────────────────
-interface RankEntry { name: string; lepoteId: string; harId: string }
-interface KmRankEntry      extends RankEntry { totalKm: number }
-interface AscentRankEntry  extends RankEntry { totalAscent: number }
-interface BrevetsRankEntry extends RankEntry { totalBrevets: number }
-interface FdcRankEntry     extends RankEntry { totalFdcHours: number }
-interface ClubRankings {
-  kmRanking: KmRankEntry[]; ascentRanking: AscentRankEntry[]; brevetsRanking: BrevetsRankEntry[];
-}
-interface PantheonBrief {
-  kmRanking: KmRankEntry[]; ascentRanking: AscentRankEntry[]; brevetsRanking: BrevetsRankEntry[];
-  fdcRanking: FdcRankEntry[];
+// ── Πάνθεον ranking order (from the slim /api/pantheon-ranks) ──────────────────
+// Each ranking is [lepoteId, harId] per member, in rank order.
+type RankIds = [string, string][];
+interface ClubRankings { km: RankIds; ascent: RankIds; brevets: RankIds }
+interface PantheonBrief extends ClubRankings {
+  fdc: RankIds;
   byClub: { ACP: ClubRankings; HAR: ClubRankings };
 }
 
 // Finds "me" in a sorted ranking array by matching lepoteId/harId — mirrors
 // Flutter's _RankStats rank lookup (1-based position, or null if not present
 // in this ranking, e.g. no brevets certified by the currently active club).
-function findRank<T extends RankEntry>(arr: T[], lepoteId: string, harId: string): { rank: number; total: number } | null {
+function findRank(arr: RankIds, lepoteId: string, harId: string): { rank: number; total: number } | null {
   const hasLepote = !!lepoteId && lepoteId !== '0';
   const hasHar    = !!harId    && harId    !== '0';
   if (!hasLepote && !hasHar) return null;
-  const idx = arr.findIndex(m =>
-    (hasLepote && m.lepoteId === lepoteId) || (hasHar && m.harId === harId));
+  const idx = arr.findIndex(([lep, har]) =>
+    (hasLepote && lep === lepoteId) || (hasHar && har === harId));
   return idx === -1 ? null : { rank: idx + 1, total: arr.length };
 }
 
@@ -525,13 +519,13 @@ function ActivityCardiograph({ history, member, activeClub, pantheon }: {
   const clubRankings = useMemo(() => {
     if (!pantheon) return null;
     return activeClub === 'ALL'
-      ? { kmRanking: pantheon.kmRanking, ascentRanking: pantheon.ascentRanking, brevetsRanking: pantheon.brevetsRanking }
+      ? { km: pantheon.km, ascent: pantheon.ascent, brevets: pantheon.brevets }
       : pantheon.byClub[activeClub];
   }, [pantheon, activeClub]);
-  const kmRank      = useMemo(() => clubRankings ? findRank(clubRankings.kmRanking, member.lepoteId, member.harId) : null, [clubRankings, member.lepoteId, member.harId]);
-  const ascentRank   = useMemo(() => clubRankings ? findRank(clubRankings.ascentRanking, member.lepoteId, member.harId) : null, [clubRankings, member.lepoteId, member.harId]);
-  const brevetsRank = useMemo(() => clubRankings ? findRank(clubRankings.brevetsRanking, member.lepoteId, member.harId) : null, [clubRankings, member.lepoteId, member.harId]);
-  const fdcRank      = useMemo(() => pantheon ? findRank(pantheon.fdcRanking, member.lepoteId, member.harId) : null, [pantheon, member.lepoteId, member.harId]);
+  const kmRank      = useMemo(() => clubRankings ? findRank(clubRankings.km, member.lepoteId, member.harId) : null, [clubRankings, member.lepoteId, member.harId]);
+  const ascentRank   = useMemo(() => clubRankings ? findRank(clubRankings.ascent, member.lepoteId, member.harId) : null, [clubRankings, member.lepoteId, member.harId]);
+  const brevetsRank = useMemo(() => clubRankings ? findRank(clubRankings.brevets, member.lepoteId, member.harId) : null, [clubRankings, member.lepoteId, member.harId]);
+  const fdcRank      = useMemo(() => pantheon ? findRank(pantheon.fdc, member.lepoteId, member.harId) : null, [pantheon, member.lepoteId, member.harId]);
 
   // Dual-club balance — always computed from the FULL unfiltered history
   const acpKmForBalance = useMemo(() => totalKm(filterHistory(member.history, 'ACP')), [member.history]);
@@ -1123,9 +1117,9 @@ export function FilteredProfile({ member }: { member: MemberProfile }) {
   const [pantheon, setPantheon] = useState<PantheonBrief | null>(null);
 
   useEffect(() => {
-    fetch('/api/pantheon')
+    fetch('/api/pantheon-ranks')
       .then(r => r.json())
-      .then(d => setPantheon(d))
+      .then(d => setPantheon(Array.isArray(d?.km) ? d : null))
       .catch(() => setPantheon(null));
   }, []);
 

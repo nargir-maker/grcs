@@ -10,6 +10,10 @@ export const revalidate = 3600;
 export const alt = 'GRC brevet';
 export const size = { width: 1200, height: 630 };
 export const contentType = 'image/png';
+// Without this the image is a function call on every request (no CDN cache).
+export function generateStaticParams() {
+  return [];
+}
 
 // Noto Sans: the default next/og font has no Greek glyphs.
 const fontDir = join(process.cwd(), 'assets/fonts');
