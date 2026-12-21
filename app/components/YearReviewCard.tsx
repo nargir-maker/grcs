@@ -15,7 +15,9 @@ import { collection, getDocs, limit, orderBy, query, where } from 'firebase/fire
 import { badgeColor, BADGE_TEXT } from '@/app/lib/brevetSchedule';
 
 interface Review {
-  riders: number; newRiders: number; km: number; brevets: number; ascent: number; srRiders: number;
+  riders: number; newRiders: number; km: number; ascent: number; srRiders: number;
+  events: number | null; // brevets held that year
+  finishes: number;      // rider finishes (one per rider per brevet)
 }
 
 interface FirstBrevet {
@@ -109,9 +111,14 @@ export default function YearReviewCard() {
   if (!festive || (!review && !first)) return null;
 
   const n = (v: number) => v.toLocaleString(numLocale);
-  const stats: [string, string][] = !review ? [] : [
+  // Brevets held, with the rider finishes under it: 2.400 «brevets» would read
+  // as 2.400 events. Older cached stats have no event count: finishes alone.
+  const brevetsStat: [string, string, string?] = review?.events
+    ? [n(review.events), t('statBrevets'), t('statFinishesSub', { n: n(review.finishes) })]
+    : [n(review?.finishes ?? 0), t('statFinishes')];
+  const stats: [string, string, string?][] = !review ? [] : [
     [n(review.km), t('statKm')],
-    [n(review.brevets), t('statBrevets')],
+    brevetsStat,
     [n(review.riders), t('statRiders')],
     [n(review.newRiders), t('statNewRiders')],
     [n(review.ascent), t('statAscent')],
@@ -153,10 +160,11 @@ export default function YearReviewCard() {
         </div>
 
         {review && <div className="grid grid-cols-2 sm:grid-cols-3 gap-x-4 gap-y-5 text-center">
-          {stats.map(([value, label]) => (
+          {stats.map(([value, label, sub]) => (
             <div key={label}>
               <div className="text-2xl sm:text-3xl font-bold text-white tabular-nums">{value}</div>
               <div className="text-white/50 text-xs sm:text-sm mt-1">{label}</div>
+              {sub && <div className="text-white/35 text-[11px] sm:text-xs mt-0.5">{sub}</div>}
             </div>
           ))}
         </div>}

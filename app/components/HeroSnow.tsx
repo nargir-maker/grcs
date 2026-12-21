@@ -72,6 +72,7 @@ export default function HeroSnow() {
 
   if (!festive) return null;
   return <canvas ref={canvasRef} aria-hidden className="absolute inset-0 w-full h-full pointer-events-none"
-    // fades out toward the bottom, so it stays in the sky above the content
-    style={{ maskImage: 'linear-gradient(to bottom, black 45%, transparent 85%)', WebkitMaskImage: 'linear-gradient(to bottom, black 45%, transparent 85%)' }} />;
+    // over the whole hero (a reload keeps the scroll, so the visible part may be
+    // its lower half), fading only at the very bottom into the page
+    style={{ maskImage: 'linear-gradient(to bottom, black 75%, transparent 100%)', WebkitMaskImage: 'linear-gradient(to bottom, black 75%, transparent 100%)' }} />;
 }
