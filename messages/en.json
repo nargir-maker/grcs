@@ -1242,6 +1242,8 @@
     "statBrevets": "brevets held",
     "statFinishes": "rider finishes",
     "statFinishesSub": "{n} finishes",
+    "snowOn": "Turn snow on",
+    "snowOff": "Turn snow off",
     "statRiders": "riders",
     "statNewRiders": "new riders",
     "statAscent": "metres climbed",

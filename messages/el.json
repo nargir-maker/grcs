@@ -1242,6 +1242,8 @@
     "statBrevets": "brevets πραγματοποιήθηκαν",
     "statFinishes": "τερματισμοί αναβατών",
     "statFinishesSub": "{n} τερματισμοί",
+    "snowOn": "Άναψε το χιόνι",
+    "snowOff": "Σβήσε το χιόνι",
     "statRiders": "αναβάτες",
     "statNewRiders": "νέοι αναβάτες",
     "statAscent": "μέτρα ανάβασης",

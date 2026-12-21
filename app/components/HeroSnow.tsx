@@ -1,42 +1,56 @@
 'use client';
 
-// Light snowfall in the home page hero sky, holidays only (app/lib/festive.ts).
-// Sparse and slow on purpose; off for people who ask their device for less
-// motion, and paused while the hero is off-screen or the tab is hidden.
+// Light snowfall, holidays only (app/lib/festive.ts). Two looks:
+// - hero: in the home page hero, over the video;
+// - page: a fixed layer over the other pages (SiteSnow), sparser and fainter,
+//   since there it falls over tables and text.
+// Off for people who ask their device for less motion or switch it off with
+// the ❄ button; paused while off-screen or the tab is hidden.
 
 import { useEffect, useRef } from 'react';
-import { useFestive } from '@/app/lib/festive';
+import { useFestive, useSnowOn } from '@/app/lib/festive';
 
 interface Flake { x: number; y: number; r: number; vy: number; drift: number; phase: number; a: number }
 
-export default function HeroSnow() {
+const LOOK = {
+  hero: { max: 90, min: 35, area: 16000, r: [0.8, 2.2], a: [0.25, 0.5] },
+  page: { max: 45, min: 18, area: 30000, r: [0.6, 1.8], a: [0.15, 0.35] },
+} as const;
+
+export default function HeroSnow({ variant = 'hero' }: { variant?: 'hero' | 'page' }) {
   const festive = useFestive();
+  const snowOn = useSnowOn();
+  const active = !!festive && snowOn;
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
     const canvas = canvasRef.current;
-    if (!festive || !canvas) return;
+    if (!active || !canvas) return;
+    const look = LOOK[variant];
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
     let w = 0, h = 0, raf = 0, last = 0, onScreen = true;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    let flakes: Flake[] = [];
+    const flakes: Flake[] = [];
     const make = (y: number): Flake => ({
       x: Math.random() * w, y,
-      r: 0.8 + Math.random() * 2.2,
+      r: look.r[0] + Math.random() * look.r[1],
       vy: 12 + Math.random() * 26,          // px per second
       drift: 6 + Math.random() * 14,
       phase: Math.random() * Math.PI * 2,
-      a: 0.25 + Math.random() * 0.5,
+      a: look.a[0] + Math.random() * look.a[1],
     });
     const resize = () => {
       w = canvas.clientWidth; h = canvas.clientHeight;
       canvas.width = w * dpr; canvas.height = h * dpr;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      const count = Math.round(Math.min(90, Math.max(35, (w * h) / 16000)));
-      flakes = Array.from({ length: count }, () => make(Math.random() * h));
+      const count = Math.round(Math.min(look.max, Math.max(look.min, (w * h) / look.area)));
+      // Keep the flakes already falling (on phones the address bar resizes the
+      // view while scrolling); only add or drop some to match the new size.
+      while (flakes.length < count) flakes.push(make(Math.random() * h));
+      flakes.length = count;
     };
     resize();
 
@@ -68,9 +82,12 @@ export default function HeroSnow() {
       io.disconnect();
       window.removeEventListener('resize', resize);
     };
-  }, [festive]);
+  }, [active, variant]);
 
-  if (!festive) return null;
+  if (!active) return null;
+  if (variant === 'page') {
+    return <canvas ref={canvasRef} aria-hidden className="fixed inset-0 w-full h-full pointer-events-none z-40" />;
+  }
   return <canvas ref={canvasRef} aria-hidden className="absolute inset-0 w-full h-full pointer-events-none"
     // over the whole hero (a reload keeps the scroll, so the visible part may be
     // its lower half), fading only at the very bottom into the page

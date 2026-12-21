@@ -5,6 +5,7 @@ import { getTranslations, setRequestLocale } from 'next-intl/server';
 import './globals.css';
 import { routing } from '@/i18n/routing';
 import Nav from '@/app/components/Nav';
+import SiteSnow from '@/app/components/SiteSnow';
 import WhatsNew from '@/app/components/WhatsNew';
 import Cop31Banner from '@/app/components/Cop31Banner';
 import { AuthProvider } from '@/app/lib/AuthContext';
@@ -76,6 +77,7 @@ export default async function RootLayout({
               <Nav />
               <Cop31Banner />
               <WhatsNew />
+              <SiteSnow />
               <main className="flex-1">
                 {children}
               </main>

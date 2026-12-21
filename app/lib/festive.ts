@@ -38,3 +38,26 @@ const subscribe = () => () => {};
 export function useFestive(): FestivePhase | null {
   return useSyncExternalStore(subscribe, readPhase, () => null);
 }
+
+// Snow on/off, chosen with the ❄ button (SiteSnow) and kept on this device.
+const SNOW_KEY = 'grc_snow';
+const SNOW_EVENT = 'grc-snow';
+
+function subscribeSnow(cb: () => void) {
+  window.addEventListener(SNOW_EVENT, cb);
+  window.addEventListener('storage', cb);
+  return () => { window.removeEventListener(SNOW_EVENT, cb); window.removeEventListener('storage', cb); };
+}
+
+function readSnow(): boolean {
+  try { return localStorage.getItem(SNOW_KEY) !== 'off'; } catch { return true; }
+}
+
+export function useSnowOn(): boolean {
+  return useSyncExternalStore(subscribeSnow, readSnow, () => true);
+}
+
+export function setSnowOn(on: boolean) {
+  try { if (on) localStorage.removeItem(SNOW_KEY); else localStorage.setItem(SNOW_KEY, 'off'); } catch { /* private browsing */ }
+  window.dispatchEvent(new Event(SNOW_EVENT));
+}
