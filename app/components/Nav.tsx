@@ -6,6 +6,7 @@ import { Link } from '@/i18n/navigation';
 import { useAuth } from '../lib/AuthContext';
 import { usePagesEnabled } from '../lib/usePageEnabled';
 import LanguageSwitcher from './LanguageSwitcher';
+import FestiveLogoBadge from './FestiveLogoBadge';
 
 // One menu definition feeds the desktop dropdowns and the mobile menu, for
 // riders, guests and organizers alike. `page` is the app_content/settings
@@ -205,8 +206,9 @@ export default function Nav() {
   );
 
   const logo = (
-    <Link href="/" className="flex items-center gap-3" onClick={closeAll}>
+    <Link href="/" className="relative flex items-center gap-3" onClick={closeAll}>
       <img src="/grc-logo.png" alt="GRC Logo" className="w-12 h-12 object-contain" />
+      <FestiveLogoBadge className="-bottom-1 -right-2 w-7 h-7" />
     </Link>
   );
 

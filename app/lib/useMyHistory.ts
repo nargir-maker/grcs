@@ -19,6 +19,7 @@ export interface HistoryEvent {
   acp: string; // ΛΕ.ΠΟ.Τ.Ε. / ACP homologation, '' if none
   har: string; // HAR number, '' if none
   rt: string;  // result time, or 'DNF' / 'DNS'
+  as: number;  // ascent in metres, 0 if unknown
 }
 
 export type MyHistory = Record<string, HistoryEvent[]>;
@@ -50,6 +51,7 @@ export function useMyHistory(): MyHistory | null | undefined {
             out[year] = (val?.events ?? []).map((e) => ({
               n: str(e.n), d: parseFloat(str(e.d)) || 0, t: str(e.t), dt: str(e.dt),
               acp: str(e.acp).trim(), har: str(e.har).trim(), rt: str(e.rt).trim(),
+              as: parseFloat(str(e.as)) || 0,
             }));
           }
         }

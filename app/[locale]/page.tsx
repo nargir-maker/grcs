@@ -5,6 +5,7 @@ import { db } from '@/app/lib/firebase';
 import { collection, getDocs, query, where } from 'firebase/firestore';
 import { Link } from '@/i18n/navigation';
 import { useTranslations, useLocale } from 'next-intl';
+import YearReviewCard from '@/app/components/YearReviewCard';
 
 // ── TYPES ──────────────────────────────────────────────────────
 interface Brevet {
@@ -292,6 +293,7 @@ export default function Home() {
 
       {/* LIVE & UPCOMING SECTIONS (χωρίς διπλά) */}
       <div className="max-w-6xl mx-auto px-6 pt-12">
+        <YearReviewCard />
         <ScrollSection
           title={t('liveNow')}
           icon="🚴‍♂️⚡"

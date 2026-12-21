@@ -1233,5 +1233,21 @@
   },
   "pageViews": {
     "pageViewsCount": "👁️ {count} προβολές σελίδας"
+  },
+  "festive": {
+    "titleXmas": "Καλές Γιορτές!",
+    "titleNewYear": "Καλή Χρονιά! Καλά χιλιόμετρα το {next}",
+    "subtitle": "Το {year} σε αριθμούς",
+    "statKm": "χιλιόμετρα",
+    "statBrevets": "brevets ολοκληρώθηκαν",
+    "statRiders": "αναβάτες",
+    "statNewRiders": "νέοι αναβάτες",
+    "statAscent": "μέτρα ανάβασης",
+    "statSr": "Super Randonneurs",
+    "mineTitle": "Η δική σου χρονιά:",
+    "mineLine": "{km} km · {brevets} brevets · {ascent} m ↑",
+    "mineSr": "SR {clubs} 🏅",
+    "wish": "Ευχαριστούμε για κάθε χιλιόμετρο που μοιραστήκαμε φέτος.",
+    "toPantheon": "ΔΕΣ ΤΟ ΠΑΝΘΕΟΝ →"
   }
 }

@@ -6,6 +6,7 @@
 // mirroring the Flutter app's RouteBanner widget.
 
 import { useEffect, useRef, useState } from 'react';
+import { useFestive } from '@/app/lib/festive';
 
 interface RawPt { lat: number; lon: number; ele: number; distKm: number; }
 
@@ -121,10 +122,41 @@ interface Built {
   elevation: { area: string; ridge: string } | null;
 }
 
+// Holiday season: the route becomes a string of fairy lights. A thin wire,
+// then one dashed copy of the path per colour, offset so the colours take
+// turns along it; each colour twinkles on its own beat.
+const BULB_COLORS = ['#FFD54F', '#FF5252', '#69F0AE', '#4FC3F7'];
+const BULB_GAP = 14;
+const BULB_PERIOD = BULB_GAP * BULB_COLORS.length;
+
+function FairyLights({ d }: { d: string }) {
+  return (
+    <>
+      <style>{`
+        @keyframes grcBulb { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
+        .grc-bulb { animation: grcBulb 2.4s ease-in-out infinite; }
+        @media (prefers-reduced-motion: reduce) { .grc-bulb { animation: none; } }
+      `}</style>
+      <path d={d} fill="none" stroke="rgba(255,255,255,0.22)" strokeWidth={1}
+        strokeLinecap="round" strokeLinejoin="round" />
+      {BULB_COLORS.map((c, i) => (
+        <g key={c} className="grc-bulb" style={{ animationDelay: `${-i * 0.6}s` }}>
+          <path d={d} fill="none" stroke={c} strokeOpacity={0.7} strokeWidth={12}
+            strokeLinecap="round" strokeDasharray={`0 ${BULB_PERIOD}`} strokeDashoffset={-i * BULB_GAP}
+            filter="url(#route-trace-glow)" />
+          <path d={d} fill="none" stroke={c} strokeWidth={6}
+            strokeLinecap="round" strokeDasharray={`0 ${BULB_PERIOD}`} strokeDashoffset={-i * BULB_GAP} />
+        </g>
+      ))}
+    </>
+  );
+}
+
 export default function RouteTraceBanner({ gpxUrl, topOffset = 0 }: { gpxUrl: string; topOffset?: number }) {
   const [built, setBuilt] = useState<Built | null>(null);
   const [visible, setVisible] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
+  const festive = useFestive();
 
   useEffect(() => {
     const el = containerRef.current;
@@ -182,10 +214,16 @@ export default function RouteTraceBanner({ gpxUrl, topOffset = 0 }: { gpxUrl: st
 
           <path d={built.routePath} fill="none" stroke="rgba(0,0,0,0.65)" strokeWidth={7}
             strokeLinecap="round" strokeLinejoin="round" filter="url(#route-trace-glow)" />
-          <path d={built.routePath} fill="none" stroke="#FFAB40" strokeOpacity={0.4} strokeWidth={5}
-            strokeLinecap="round" strokeLinejoin="round" filter="url(#route-trace-glow)" />
-          <path d={built.routePath} fill="none" stroke="#FFAB40" strokeWidth={2}
-            strokeLinecap="round" strokeLinejoin="round" />
+          {festive ? (
+            <FairyLights d={built.routePath} />
+          ) : (
+            <>
+              <path d={built.routePath} fill="none" stroke="#FFAB40" strokeOpacity={0.4} strokeWidth={5}
+                strokeLinecap="round" strokeLinejoin="round" filter="url(#route-trace-glow)" />
+              <path d={built.routePath} fill="none" stroke="#FFAB40" strokeWidth={2}
+                strokeLinecap="round" strokeLinejoin="round" />
+            </>
+          )}
           <circle cx={built.start[0]} cy={built.start[1]} r={5} fill="#22c55e" stroke="white" strokeWidth={1.5} />
           <circle cx={built.end[0]} cy={built.end[1]} r={5} fill="#ef4444" stroke="white" strokeWidth={1.5} />
         </svg>

@@ -1233,5 +1233,21 @@
   },
   "pageViews": {
     "pageViewsCount": "👁️ {count} page views"
+  },
+  "festive": {
+    "titleXmas": "Season's Greetings!",
+    "titleNewYear": "Happy New Year! Good kilometres in {next}",
+    "subtitle": "{year} in numbers",
+    "statKm": "kilometres",
+    "statBrevets": "brevets completed",
+    "statRiders": "riders",
+    "statNewRiders": "new riders",
+    "statAscent": "metres climbed",
+    "statSr": "Super Randonneurs",
+    "mineTitle": "Your year:",
+    "mineLine": "{km} km · {brevets} brevets · {ascent} m ↑",
+    "mineSr": "SR {clubs} 🏅",
+    "wish": "Thank you for every kilometre we shared this year.",
+    "toPantheon": "SEE THE PANTHEON →"
   }
 }
