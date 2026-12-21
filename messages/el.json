@@ -1248,6 +1248,10 @@
     "mineLine": "{km} km · {brevets} brevets · {ascent} m ↑",
     "mineSr": "SR {clubs} 🏅",
     "wish": "Ευχαριστούμε για κάθε χιλιόμετρο που μοιραστήκαμε φέτος.",
-    "toPantheon": "ΔΕΣ ΤΟ ΠΑΝΘΕΟΝ →"
+    "toPantheon": "ΔΕΣ ΤΟ ΠΑΝΘΕΟΝ →",
+    "firstTitle": "Πρώτη ευκαιρία για το {next}",
+    "nextTitle": "Το επόμενο brevet της χρονιάς",
+    "moreSameDay": "+{n} ακόμη την ίδια μέρα",
+    "inDays": "{days, plural, =0 {σήμερα} =1 {αύριο} other {σε # μέρες}}"
   }
 }

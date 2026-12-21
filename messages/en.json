@@ -1248,6 +1248,10 @@
     "mineLine": "{km} km · {brevets} brevets · {ascent} m ↑",
     "mineSr": "SR {clubs} 🏅",
     "wish": "Thank you for every kilometre we shared this year.",
-    "toPantheon": "SEE THE PANTHEON →"
+    "toPantheon": "SEE THE PANTHEON →",
+    "firstTitle": "First chance in {next}",
+    "nextTitle": "Next brevet of the year",
+    "moreSameDay": "+{n} more the same day",
+    "inDays": "{days, plural, =0 {today} =1 {tomorrow} other {in # days}}"
   }
 }

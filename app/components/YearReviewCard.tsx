@@ -10,9 +10,51 @@ import { useLocale, useTranslations } from 'next-intl';
 import { Link } from '@/i18n/navigation';
 import { reviewYear, useFestive } from '@/app/lib/festive';
 import { useMyHistory } from '@/app/lib/useMyHistory';
+import { db } from '@/app/lib/firebase';
+import { collection, getDocs, limit, orderBy, query, where } from 'firebase/firestore';
+import { badgeColor, BADGE_TEXT } from '@/app/lib/brevetSchedule';
 
 interface Review {
   riders: number; newRiders: number; km: number; brevets: number; ascent: number; srRiders: number;
+}
+
+interface FirstBrevet {
+  id: string; title: string; distance: number; type: string; start: string;
+  when: Date; days: number; sameDay: number;
+}
+
+const pad = (n: number) => String(n).padStart(2, '0');
+const isoDay = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+
+// The first brevet of the new year (in December), or the next one still to
+// come (in January), plus how many more start the same day.
+async function fetchFirstBrevet(from: string): Promise<FirstBrevet | null> {
+  const snap = await getDocs(query(collection(db, 'all_brevets'),
+    where('info.date', '>=', from), orderBy('info.date'), limit(8)));
+  const list = snap.docs.map((doc) => {
+    const d = doc.data();
+    const info = d.info ?? {}, route = d.route ?? {};
+    const day = (info.date?.toString() ?? '').slice(0, 10);
+    const [y, m, dd] = day.split('-').map(Number);
+    const [hh, mm] = (info.startTime?.toString() || '07:00').split(':').map(Number);
+    return {
+      id: doc.id, day,
+      title: info.title?.toString() ?? doc.id,
+      distance: parseInt(info.distance?.toString() ?? '0') || 0,
+      type: info.type?.toString() || 'BRM',
+      start: route.start?.toString() ?? '',
+      when: new Date(y, (m || 1) - 1, dd || 1, hh || 7, mm || 0),
+    };
+  }).filter((b) => /^\d{4}-\d{2}-\d{2}$/.test(b.day));
+  if (!list.length) return null;
+  const first = list[0];
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  const startDay = new Date(first.when); startDay.setHours(0, 0, 0, 0);
+  return {
+    ...first,
+    days: Math.round((startDay.getTime() - today.getTime()) / 86400000),
+    sameDay: list.filter((b) => b.day === first.day).length - 1,
+  };
 }
 
 const LIGHTS = ['#FFD54F', '#FF5252', '#69F0AE', '#4FC3F7'];
@@ -30,6 +72,7 @@ export default function YearReviewCard() {
   const festive = useFestive();
   const year = reviewYear();
   const [review, setReview] = useState<Review | null>(null);
+  const [first, setFirst] = useState<FirstBrevet | null>(null);
   const myHistory = useMyHistory();
 
   useEffect(() => {
@@ -38,6 +81,10 @@ export default function YearReviewCard() {
     fetch(`/api/year-review/${year}`)
       .then((r) => r.json())
       .then((d) => { if (!cancelled && d?.review) setReview(d.review); })
+      .catch(() => {});
+    const from = festive === 'xmas' ? `${year + 1}-01-01` : isoDay(new Date());
+    fetchFirstBrevet(from)
+      .then((b) => { if (!cancelled) setFirst(b); })
       .catch(() => {});
     return () => { cancelled = true; };
   }, [festive, year]);
@@ -59,10 +106,10 @@ export default function YearReviewCard() {
     return { km: Math.round(km), brevets: events.length, ascent: Math.round(ascent), srClubs };
   }, [myHistory, year]);
 
-  if (!festive || !review) return null;
+  if (!festive || (!review && !first)) return null;
 
   const n = (v: number) => v.toLocaleString(numLocale);
-  const stats: [string, string][] = [
+  const stats: [string, string][] = !review ? [] : [
     [n(review.km), t('statKm')],
     [n(review.brevets), t('statBrevets')],
     [n(review.riders), t('statRiders')],
@@ -105,14 +152,39 @@ export default function YearReviewCard() {
           </p>
         </div>
 
-        <div className="grid grid-cols-2 sm:grid-cols-3 gap-x-4 gap-y-5 text-center">
+        {review && <div className="grid grid-cols-2 sm:grid-cols-3 gap-x-4 gap-y-5 text-center">
           {stats.map(([value, label]) => (
             <div key={label}>
               <div className="text-2xl sm:text-3xl font-bold text-white tabular-nums">{value}</div>
               <div className="text-white/50 text-xs sm:text-sm mt-1">{label}</div>
             </div>
           ))}
-        </div>
+        </div>}
+
+        {first && (
+          <Link href={`/brevets/${encodeURIComponent(first.id)}`}
+            className="mt-6 flex items-center gap-4 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 hover:border-cyan-500/40 px-4 py-3 transition-colors">
+            <div className="shrink-0 rounded-lg px-2.5 py-1 font-bold text-lg leading-none text-center"
+              style={{ background: badgeColor({ ...first, date: '' }), color: BADGE_TEXT }}>
+              {first.distance}<span className="text-xs ml-0.5">km</span>
+            </div>
+            <div className="flex-1 min-w-0">
+              <div className="text-cyan-400 text-[11px] font-bold tracking-widest uppercase">
+                {festive === 'xmas' ? t('firstTitle', { next: year + 1 }) : t('nextTitle')}
+              </div>
+              <div className="text-white font-bold sm:truncate">{first.title}</div>
+              <div className="text-white/50 text-xs sm:truncate">
+                <span className="sm:hidden text-white font-bold">{t('inDays', { days: first.days })} · </span>
+                {first.when.toLocaleDateString(numLocale, { weekday: 'short', day: 'numeric', month: 'long' })}
+                {first.start ? ` · ${first.start}` : ''}
+                {first.sameDay > 0 ? ` · ${t('moreSameDay', { n: first.sameDay })}` : ''}
+              </div>
+            </div>
+            <div className="hidden sm:block shrink-0 text-right">
+              <div className="text-white font-bold text-sm whitespace-nowrap">{t('inDays', { days: first.days })}</div>
+            </div>
+          </Link>
+        )}
 
         {mine && (
           <div className="mt-6 rounded-xl bg-white/5 border border-cyan-500/20 px-4 py-3 text-center text-sm text-white/80">
