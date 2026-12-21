@@ -6,6 +6,7 @@ import { useRouter } from '@/i18n/navigation';
 import { useAuth } from '@/app/lib/AuthContext';
 import { db } from '@/app/lib/firebase';
 import { collection, getDocs, query, where } from 'firebase/firestore';
+import { brevetTypeLabel, isHarCert } from '@/app/lib/brevetType';
 
 // ── Types ─────────────────────────────────────────────
 interface Brevet {
@@ -355,7 +356,7 @@ function BrevetCard({
           )}
         </div>
         <div className="text-slate-500 text-xs mt-0.5">
-          {brevet.certification} {brevet.type}
+          {brevet.certification} {brevetTypeLabel(brevet.type, isHarCert(brevet.certification))}
         </div>
       </div>
 

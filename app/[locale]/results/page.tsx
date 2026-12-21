@@ -15,6 +15,7 @@ import {
   PieChart, Pie, Cell,
   ResponsiveContainer, XAxis, YAxis, Tooltip, CartesianGrid, Legend,
 } from 'recharts';
+import { brevetTypeLabel } from '@/app/lib/brevetType';
 
 // ── Types ─────────────────────────────────────────────────────────
 type TFunc = ReturnType<typeof useTranslations>;
@@ -133,10 +134,10 @@ function computeStats(docs: any[], t: TFunc): CommunityStats {
 
       for (const evt of events) {
         const d = Number(evt.d) || 0;
-        const type = evt.t || 'BRM';
         const org = (evt.og || t('otherOrganizer')).slice(0, 22);
         const hasA = !!(evt.acp && evt.acp !== '');
         const hasH = !!(evt.har && evt.har !== '' && evt.har !== 'AUR0');
+        const type = brevetTypeLabel(evt.t || 'BRM', hasH && !hasA); // HAR-only BRM reads «Brevet»
 
         if ([200, 300, 400, 600, 1000, 1200].includes(d)) {
           distMap.set(d, (distMap.get(d) ?? 0) + 1);

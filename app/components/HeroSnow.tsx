@@ -13,8 +13,8 @@ import { useFestive, useSnowOn } from '@/app/lib/festive';
 interface Flake { x: number; y: number; r: number; vy: number; drift: number; phase: number; a: number }
 
 const LOOK = {
-  hero: { max: 90, min: 35, area: 16000, r: [0.8, 2.2], a: [0.25, 0.5] },
-  page: { max: 45, min: 18, area: 30000, r: [0.6, 1.8], a: [0.15, 0.35] },
+  hero: { max: 130, min: 55, area: 11000, r: [1.0, 2.2], a: [0.35, 0.5] },
+  page: { max: 75, min: 30, area: 18000, r: [0.7, 1.5], a: [0.2, 0.35] },
 } as const;
 
 export default function HeroSnow({ variant = 'hero' }: { variant?: 'hero' | 'page' }) {

@@ -15,6 +15,7 @@ import { useInterestedBrevets } from '@/app/lib/useInterestedBrevets';
 import { useGpxUpdatedDate, normalizeGpxUrl } from '@/app/lib/gpxDates';
 import RouteTraceBanner from '@/app/components/RouteTraceBanner';
 import type { ResupplyPin } from '@/app/components/ResupplySection';
+import { brevetTypeLabel, isHarCert } from '@/app/lib/brevetType';
 
 const ResupplySection = dynamic(() => import('@/app/components/ResupplySection'), { ssr: false });
 
@@ -918,7 +919,7 @@ export default function BrevetDetailPage() {
             {startDate && (
               <span>🕐 {startDate.toLocaleTimeString(dateLocale, { hour: '2-digit', minute: '2-digit' })}</span>
             )}
-            <span>🏷️ {brevet.certification} {brevet.type}</span>
+            <span>🏷️ {brevet.certification} {brevetTypeLabel(brevet.type, isHarCert(brevet.certification))}</span>
             {brevet.entryCost > 0 && (
               <span className="text-emerald-400 bg-emerald-500/10 border border-emerald-500/25
                 px-3 py-1 rounded-full text-xs font-bold">

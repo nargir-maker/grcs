@@ -5,6 +5,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { isNightStart } from '@/app/lib/nightStart';
 import RouteTraceBanner from './RouteTraceBanner';
+import { brevetTypeLabel, isHarCert } from '@/app/lib/brevetType';
 
 interface BrevetCardProps {
   b: {
@@ -188,7 +189,7 @@ export default function BrevetCard({ b, hasCoOrg, isFavorite, onToggleFavorite }
                 {hasCoOrg ? 'Συνδιοργάνωση' : b.organizer}
               </p>
               <p className="text-white/40 text-[10px] leading-tight truncate">
-                {b.certification} {b.type}
+                {b.certification} {brevetTypeLabel(b.type, isHarCert(b.certification))}
               </p>
               {(b.allowPreRide || b.allowPostRide || (b.entryCost ?? 0) > 0 || b.hasMedal) && (
                 <div className="flex items-center gap-1 mt-1 flex-wrap">
