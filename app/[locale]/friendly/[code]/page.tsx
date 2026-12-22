@@ -446,7 +446,7 @@ export default function FriendlyRidePage() {
         <div className="flex gap-4 mb-6" style={{ height: '82vh' }}>
 
           {/* MAP */}
-          <div className="relative rounded-2xl overflow-hidden border border-white/10 flex-1 min-w-0">
+          <div className="relative isolate rounded-2xl overflow-hidden border border-white/10 flex-1 min-w-0">
             <div className="absolute inset-0">
               <LiveMap
                 gpxUrl=""

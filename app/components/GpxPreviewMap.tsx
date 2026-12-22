@@ -272,7 +272,7 @@ export default function GpxPreviewMap({
       )}
 
       {/* Inline map */}
-      <div className="relative">
+      <div className="relative isolate">
         <div
           ref={containerRef}
           style={{ height, width: '100%', borderRadius: 12, overflow: 'hidden', isolation: 'isolate' }}

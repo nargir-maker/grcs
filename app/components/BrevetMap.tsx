@@ -826,7 +826,7 @@ export default function BrevetMap({
       )}
 
       {/* Map — relative div contains only the map + absolutely-positioned overlays */}
-      <div className="relative" style={{ visibility: isFullscreen ? 'hidden' : 'visible' }}>
+      <div className="relative isolate" style={{ visibility: isFullscreen ? 'hidden' : 'visible' }}>
         <div
           ref={mapRef}
           style={{ height: '400px', width: '100%', isolation: 'isolate' }}

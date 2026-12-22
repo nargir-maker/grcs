@@ -222,7 +222,7 @@ export default function LiveBrevetPage() {
 
         {/* ── MAP CONTAINER — relative so overlays can be absolute ── */}
         {brevet && (
-          <div className="relative rounded-2xl overflow-hidden border border-white/10 mb-6"
+          <div className="relative isolate rounded-2xl overflow-hidden border border-white/10 mb-6"
             style={{ height: '82vh' }}>
 
             {/* MAP — fills container */}
