@@ -11,6 +11,7 @@ import { useRouter } from '@/i18n/navigation';
 import { doc, getDoc, setDoc, collection, query, where, getDocs, orderBy, limit } from 'firebase/firestore';
 import { db } from '@/app/lib/firebase';
 import { Link } from '@/i18n/navigation';
+import { isSupporter, isTester } from '@/app/lib/memberRole';
 
 // ── Page config ────────────────────────────────────────────────────
 interface PageSetting {
@@ -41,6 +42,10 @@ interface UserActivity {
   firstSeenWeb?: string;
   loginCountWeb?: number;
   linkedLegacyMemberId?: string;
+  lepoteId?: string;
+  harId?: string;
+  profileType?: string;
+  accountType?: string;
 }
 
 export default function AdminPage() {
@@ -144,6 +149,23 @@ export default function AdminPage() {
         };
       });
       setWebUsers(list);
+
+      // Registry numbers of the linked members (server-side: private profiles too).
+      const ids = list.map(u => u.linkedLegacyMemberId?.toString() ?? '').filter(Boolean);
+      if (ids.length) {
+        const res = await fetch('/api/admin/member/registry', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids }),
+        });
+        if (res.ok) {
+          const { registry } = await res.json() as {
+            registry: Record<string, { lepoteId: string; harId: string; profileType: string; accountType: string }>;
+          };
+          setWebUsers(list.map(u => {
+            const r = registry[u.linkedLegacyMemberId?.toString() ?? ''];
+            return r ? { ...u, ...r } : u;
+          }));
+        }
+      }
     } catch {}
   }
 
@@ -274,8 +296,34 @@ export default function AdminPage() {
               {webUsers.map((u, i) => (
                 <div key={i} className="flex items-center justify-between px-6 py-3 gap-4">
                   <div className="min-w-0 flex-1">
-                    <p className="text-white text-sm font-medium truncate">{u.displayName || u.email}</p>
+                    {u.linkedLegacyMemberId ? (
+                      <Link href={`/admin/members/${u.linkedLegacyMemberId}`}
+                        className="block text-white text-sm font-medium truncate hover:underline">{u.displayName || u.email}</Link>
+                    ) : (
+                      <p className="text-white text-sm font-medium truncate">{u.displayName || u.email}</p>
+                    )}
                     <p className="text-white/35 text-xs truncate">{u.email}</p>
+                    {(u.lepoteId || u.harId || u.profileType === 'private' || isSupporter(u.accountType) || isTester(u.accountType)) && (
+                      <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
+                        {(u.lepoteId || u.harId) && (
+                          <span className="text-white/60 font-mono">
+                            {u.lepoteId && `ΛΕ.ΠΟ.Τ.Ε. #${u.lepoteId}`}
+                            {u.lepoteId && u.harId && ' · '}
+                            {u.harId && `H.A.R. #${u.harId}`}
+                          </span>
+                        )}
+                        {u.profileType === 'private' && (
+                          <span className="text-[10px] font-bold text-white bg-white/15 border border-white/40
+                            px-1.5 py-px rounded-full">🔒 ιδιωτικό</span>
+                        )}
+                        {isSupporter(u.accountType) && (
+                          <span className="text-[10px] font-bold text-amber-300">♥ υποστηρικτής</span>
+                        )}
+                        {isTester(u.accountType) && (
+                          <span className="text-[10px] font-bold text-cyan-300">tester</span>
+                        )}
+                      </p>
+                    )}
                   </div>
                   <div className="text-right shrink-0">
                     {u.lastSeenWeb ? (

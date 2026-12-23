@@ -17,13 +17,19 @@ export async function POST(req: NextRequest) {
 
   const { q, mode } = await req.json();
   const term = (q ?? '').toString().trim();
-  const searchMode = ['name', 'lepote', 'har'].includes(mode) ? mode : 'name';
+  const searchMode = ['name', 'lepote', 'har', 'private'].includes(mode) ? mode : 'name';
 
   const base = adminDb.collection('members');
   let snap: FirebaseFirestore.QuerySnapshot;
 
   try {
-    if (term && searchMode === 'lepote') {
+    // Everyone who set their profile to private (app or site). Single-field
+    // filter, so no composite index; sorted and narrowed by surname here.
+    if (searchMode === 'private') {
+      snap = await base.where('profile_type', '==', 'private')
+        .select('name_el', 'surname_el', 'reg_lepote.id', 'reg_har.id', 'account_type', 'profile_type', 'deleted')
+        .limit(1000).get();
+    } else if (term && searchMode === 'lepote') {
       const idNum = parseInt(term);
       snap = !isNaN(idNum)
         ? await base.where('reg_lepote.id', '==', idNum).limit(20).get()
@@ -51,7 +57,7 @@ export async function POST(req: NextRequest) {
       snap = await base.orderBy('surname_el').limit(20).get();
     }
 
-    const results = snap.docs.map(d => {
+    let results = snap.docs.map(d => {
       const raw = d.data();
       const lepote = raw.reg_lepote ?? {};
       const har = raw.reg_har ?? {};
@@ -63,8 +69,18 @@ export async function POST(req: NextRequest) {
         harId: har.id?.toString() ?? '',
         accountType: raw.account_type?.toString() ?? 'user',
         profileType: raw.profile_type?.toString() ?? 'private',
+        deleted: raw.deleted === true,
       };
     });
+
+    if (searchMode === 'private') {
+      const fold = (x: string) => x.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+      const q = fold(term);
+      results = results
+        .filter(r => !r.deleted && (!q || fold(`${r.lastName} ${r.firstName}`).includes(q)))
+        .sort((a, b) => a.lastName.localeCompare(b.lastName, 'el') || a.firstName.localeCompare(b.firstName, 'el'));
+      return NextResponse.json({ results, total: results.length, capped: snap.size >= 1000 });
+    }
 
     return NextResponse.json({ results });
   } catch (e) {

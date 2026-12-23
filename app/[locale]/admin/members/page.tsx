@@ -10,8 +10,9 @@ import { useRouter } from '@/i18n/navigation';
 import { doc, getDoc, collection, query, where, getDocs } from 'firebase/firestore';
 import { db } from '@/app/lib/firebase';
 import { Link } from '@/i18n/navigation';
+import { isSupporter, isTester } from '@/app/lib/memberRole';
 
-type SearchMode = 'name' | 'lepote' | 'har';
+type SearchMode = 'name' | 'lepote' | 'har' | 'private';
 
 interface MemberResult {
   id: string;
@@ -33,6 +34,7 @@ export default function AdminMembersPage() {
   const [results, setResults] = useState<MemberResult[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [privateTotal, setPrivateTotal] = useState<{ n: number; capped: boolean } | null>(null);
 
   const [search, setSearch] = useState('');
   const [searchMode, setSearchMode] = useState<SearchMode>('name');
@@ -90,6 +92,7 @@ export default function AdminMembersPage() {
       const json = await res.json();
       if (!res.ok) throw new Error(json.error ?? 'Search failed');
       setResults(json.results ?? []);
+      setPrivateTotal(searchMode === 'private' ? { n: json.total ?? 0, capped: !!json.capped } : null);
     } catch (e: any) {
       console.error('Member search error:', e);
       setError(e.message ?? 'Σφάλμα αναζήτησης');
@@ -110,6 +113,7 @@ export default function AdminMembersPage() {
   const placeholder =
     searchMode === 'lepote' ? 'Αριθμός μητρώου ΛΕ.ΠΟ.Τ.Ε.' :
     searchMode === 'har'    ? 'Αριθμός μητρώου H.A.R.' :
+    searchMode === 'private' ? 'Φίλτρο ονόματος (προαιρετικό)...' :
                               'Αναζήτηση με επώνυμο...';
 
   return (
@@ -133,7 +137,7 @@ export default function AdminMembersPage() {
 
         <div className="flex flex-col sm:flex-row gap-3 mb-8">
           <div className="flex gap-1 bg-white/5 border border-white/10 rounded-xl p-1 shrink-0">
-            {(['name', 'lepote', 'har'] as SearchMode[]).map(m => (
+            {(['name', 'lepote', 'har', 'private'] as SearchMode[]).map(m => (
               <button
                 key={m}
                 onClick={() => { setSearchMode(m); setSearch(''); }}
@@ -143,13 +147,13 @@ export default function AdminMembersPage() {
                     : 'text-white/50 hover:text-white'
                 }`}
               >
-                {m === 'name' ? 'Επώνυμο' : m === 'lepote' ? 'ΛΕ.ΠΟ.Τ.Ε.' : 'H.A.R.'}
+                {m === 'name' ? 'Επώνυμο' : m === 'lepote' ? 'ΛΕ.ΠΟ.Τ.Ε.' : m === 'har' ? 'H.A.R.' : '🔒 Ιδιωτικά'}
               </button>
             ))}
           </div>
 
           <input
-            type={searchMode === 'name' ? 'text' : 'number'}
+            type={searchMode === 'name' || searchMode === 'private' ? 'text' : 'number'}
             placeholder={placeholder}
             value={search}
             onChange={e => setSearch(e.target.value)}
@@ -163,13 +167,22 @@ export default function AdminMembersPage() {
           <p className="text-red-400 text-sm mb-4">{error}</p>
         )}
 
+        {searchMode === 'private' && privateTotal && !loading && (
+          <p className="text-white/60 text-sm mb-4">
+            {privateTotal.n} {privateTotal.n === 1 ? 'μέλος έχει' : 'μέλη έχουν'} δηλώσει ιδιωτικό προφίλ
+            {search.trim() && ' (με το φίλτρο)'}
+            {privateTotal.capped && ' — εμφανίζονται τα πρώτα 1000'}
+          </p>
+        )}
+
         {loading ? (
           <div className="flex justify-center py-16">
             <div className="w-8 h-8 border-2 border-cyan-500 border-t-transparent rounded-full animate-spin" />
           </div>
         ) : results.length === 0 ? (
           <p className="text-white/30 text-sm text-center py-16">
-            {search ? 'Δεν βρέθηκαν μέλη' : 'Πληκτρολόγησε για αναζήτηση ή δες τα πρώτα μέλη'}
+            {searchMode === 'private' && !search ? 'Κανένα μέλος δεν έχει ιδιωτικό προφίλ'
+              : search ? 'Δεν βρέθηκαν μέλη' : 'Πληκτρολόγησε για αναζήτηση ή δες τα πρώτα μέλη'}
           </p>
         ) : (
           <div className="bg-white/5 border border-white/10 rounded-2xl divide-y divide-white/5 overflow-hidden">
@@ -195,10 +208,22 @@ export default function AdminMembersPage() {
                     <span className="text-[10px] font-bold text-orange-400 bg-orange-500/15
                       border border-orange-500/25 px-2 py-0.5 rounded-full">ADMIN</span>
                   )}
-                  <span className="text-[10px] text-white/40 bg-white/5 border border-white/10
-                    px-2 py-0.5 rounded-full">
-                    {m.profileType === 'public' ? 'δημόσιο' : 'ιδιωτικό'}
-                  </span>
+                  {isSupporter(m.accountType) && (
+                    <span className="text-[10px] font-bold text-amber-300 bg-amber-500/15
+                      border border-amber-500/25 px-2 py-0.5 rounded-full">♥ ΥΠΟΣΤΗΡΙΚΤΗΣ</span>
+                  )}
+                  {isTester(m.accountType) && (
+                    <span className="text-[10px] font-bold text-cyan-300 bg-cyan-500/15
+                      border border-cyan-500/25 px-2 py-0.5 rounded-full">TESTER</span>
+                  )}
+                  {/* Private stands out by brightness, weight and the lock, not by colour */}
+                  {m.profileType === 'public' ? (
+                    <span className="text-[10px] text-white/40 bg-white/5 border border-white/10
+                      px-2 py-0.5 rounded-full">δημόσιο</span>
+                  ) : (
+                    <span className="text-[10px] font-bold text-white bg-white/15 border border-white/40
+                      px-2 py-0.5 rounded-full">🔒 ιδιωτικό</span>
+                  )}
                   <span className="text-white/30 text-xs">→</span>
                 </div>
               </Link>
