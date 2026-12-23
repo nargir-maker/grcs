@@ -324,19 +324,22 @@ export default function CommunityPage() {
         {/* ── Pioneers ─────────────────────────────────────────────── */}
         <Card>
           <SectionTitle>{t('pioneersTitle')}</SectionTitle>
+          {/* Pioneers are the community's first riders ever, so they ignore
+              the club filter (a club's "first" would not be a pioneer). */}
+          {club !== 'ALL' && <p className="text-white/35 text-[11px] -mt-2 mb-3">{t('pioneersAllClubs')}</p>}
           <div className="flex gap-3">
             <PioneerCard
-              name={view.firstWomanName} year={view.firstWomanYear}
-              firstEvent={view.firstWomanEvent}
-              lastBrevetName={view.firstWomanLastBrevetName}
-              lastBrevetYear={view.firstWomanLastBrevetYear}
+              name={data.firstWomanName} year={data.firstWomanYear}
+              firstEvent={data.firstWomanEvent}
+              lastBrevetName={data.firstWomanLastBrevetName}
+              lastBrevetYear={data.firstWomanLastBrevetYear}
               gender="F"
             />
             <PioneerCard
-              name={view.firstManName} year={view.firstManYear}
-              firstEvent={view.firstManEvent}
-              lastBrevetName={view.firstManLastBrevetName}
-              lastBrevetYear={view.firstManLastBrevetYear}
+              name={data.firstManName} year={data.firstManYear}
+              firstEvent={data.firstManEvent}
+              lastBrevetName={data.firstManLastBrevetName}
+              lastBrevetYear={data.firstManLastBrevetYear}
               gender="M"
             />
           </div>

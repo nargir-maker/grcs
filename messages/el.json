@@ -451,7 +451,7 @@
   },
   "community": {
     "comingSoonLabel": "Κοινότητα & Τάσεις",
-    "clubScopeInfo": "Φιλτράρει όλα τα στατιστικά της σελίδας. ΛΕ.ΠΟ.Τ.Ε. = brevets με αριθμό ACP, H.A.R. = brevets με αριθμό HAR. Τα SR μετρώνται πάντα χωριστά ανά σύλλογο.",
+    "clubScopeInfo": "Φιλτράρει όλα τα στατιστικά της σελίδας εκτός από τους Πρωτοπόρους. ΛΕ.ΠΟ.Τ.Ε. = brevets με αριθμό ACP, H.A.R. = brevets με αριθμό HAR. Τα SR μετρώνται πάντα χωριστά ανά σύλλογο.",
     "clubAll": "Όλοι",
     "loadError": "Σφάλμα φόρτωσης δεδομένων.",
     "loadingStats": "Φόρτωση στατιστικών...",
@@ -466,6 +466,7 @@
     "yearlyRidersTitle": "Ενεργοί Αναβάτες ανά Έτος",
     "newRidersTitle": "Νέοι Αναβάτες ανά Έτος",
     "pioneersTitle": "Πρωτοπόροι",
+    "pioneersAllClubs": "Πάντα οι πρώτοι της κοινότητας, χωρίς φίλτρο συλλόγου.",
     "firstBrevetLabel": "Πρώτο Brevet: {year}",
     "lastBrevetLabel": "Τελευταίο: {year}",
     "womenSrLabel": "γυναίκες SR",
