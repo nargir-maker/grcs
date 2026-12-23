@@ -451,6 +451,7 @@
   },
   "community": {
     "comingSoonLabel": "Community & Trends",
+    "clubScopeInfo": "Filters every statistic on this page. ΛΕ.ΠΟ.Τ.Ε. = brevets with an ACP number, H.A.R. = brevets with a HAR number. SR is always counted separately per club.",
     "clubAll": "All",
     "loadError": "Error loading data.",
     "loadingStats": "Loading statistics...",
@@ -484,6 +485,8 @@
   },
   "results": {
     "comingSoonLabel": "Statistics",
+    "clubAll": "All",
+    "clubScopeInfo": "Filters every statistic on this page. ΛΕ.ΠΟ.Τ.Ε. = brevets with an ACP number, H.A.R. = brevets with a HAR number. SR is always counted separately per club.",
     "pageHeading": "Community Statistics",
     "pageSubhead": "Aggregate data from public rider profiles",
     "heroRiders": "Riders",

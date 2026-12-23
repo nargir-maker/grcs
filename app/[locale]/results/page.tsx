@@ -2,7 +2,7 @@
 
 // app/results/page.tsx — Κοινοτικά Στατιστικά με drill-down
 
-import { useEffect, useState, useRef, useCallback } from 'react';
+import { useEffect, useState, useRef, useCallback, useMemo } from 'react';
 import { useSession } from 'next-auth/react';
 import { useTranslations, useLocale } from 'next-intl';
 import { useRouter } from '@/i18n/navigation';
@@ -38,6 +38,11 @@ interface CommunityStats {
   orgTrend:  Record<string, { year: number; value: number }[]>;
   orgIdMap:  Record<string, string>;
 }
+
+type ClubId = 'ALL' | 'ACP' | 'HAR';
+
+const hasAcp = (e: RawEvent) => !!(e.acp && e.acp !== '');
+const hasHar = (e: RawEvent) => !!(e.har && e.har !== '' && e.har !== 'AUR0');
 
 type DrillDown =
   | { type: 'year'; year: number }
@@ -89,7 +94,10 @@ function fmtLarge(v: number) {
 }
 
 // ── computeStats ──────────────────────────────────────────────────
-function computeStats(docs: any[], t: TFunc): CommunityStats {
+// club: ACP/HAR keep only brevets certified by that club (same scope rule as
+// the Community page and the app); ALL keeps every event.
+function computeStats(docs: any[], t: TFunc, club: ClubId = 'ALL'): CommunityStats {
+  const inScope = (e: RawEvent) => club === 'ALL' || (club === 'ACP' ? hasAcp(e) : hasHar(e));
   const yearMemberMap = new Map<number, Map<string, RawEvent[]>>();
   const distMap  = new Map<number, number>();
   const typeMap  = new Map<string, number>();
@@ -121,7 +129,8 @@ function computeStats(docs: any[], t: TFunc): CommunityStats {
 
     let hasAny = false;
     for (const [yearStr, yearData] of Object.entries(history)) {
-      const events: RawEvent[] = (yearData as any).events ?? [];
+      const allEvents: RawEvent[] = (yearData as any).events ?? [];
+      const events = club === 'ALL' ? allEvents : allEvents.filter(inScope);
       if (!events.length) continue;
       const year = parseInt(yearStr);
       if (year < 2000 || year > 2100) continue;
@@ -135,8 +144,8 @@ function computeStats(docs: any[], t: TFunc): CommunityStats {
       for (const evt of events) {
         const d = Number(evt.d) || 0;
         const org = (evt.og || t('otherOrganizer')).slice(0, 22);
-        const hasA = !!(evt.acp && evt.acp !== '');
-        const hasH = !!(evt.har && evt.har !== '' && evt.har !== 'AUR0');
+        const hasA = hasAcp(evt);
+        const hasH = hasHar(evt);
         const type = brevetTypeLabel(evt.t || 'BRM', hasH && !hasA); // HAR-only BRM reads «Brevet»
 
         if ([200, 300, 400, 600, 1000, 1200].includes(d)) {
@@ -165,7 +174,7 @@ function computeStats(docs: any[], t: TFunc): CommunityStats {
   function hasSR(events: RawEvent[], field: 'acp' | 'har') {
     const dists = new Set<number>();
     for (const e of events) {
-      const ok = field === 'acp' ? !!(e.acp && e.acp !== '') : !!(e.har && e.har !== '' && e.har !== 'AUR0');
+      const ok = field === 'acp' ? hasAcp(e) : hasHar(e);
       const ed = Number(e.d) || 0;
       if (ok && [200, 300, 400, 600].includes(ed)) dists.add(ed);
     }
@@ -177,7 +186,8 @@ function computeStats(docs: any[], t: TFunc): CommunityStats {
     let km = 0, ascent = 0, completions = 0, srEarners = 0;
     for (const [, evts] of mm) {
       for (const e of evts) { km += Number(e.d) || 0; ascent += Number(e.as) || 0; completions++; }
-      if (hasSR(evts, 'acp') || hasSR(evts, 'har')) srEarners++;
+      // SR stays club-pure: never one club's 200 with another's 300/400/600.
+      if ((club !== 'HAR' && hasSR(evts, 'acp')) || (club !== 'ACP' && hasSR(evts, 'har'))) srEarners++;
     }
     totalKm += km; totalAscent += ascent; totalCompletions += completions;
     return { year, completions, km, ascent, activeRiders: mm.size, srEarners };
@@ -241,7 +251,8 @@ function useCountUp(target: number, duration = 1800, enabled = false) {
     rafRef.current = requestAnimationFrame(tick);
     return () => { if (rafRef.current !== null) cancelAnimationFrame(rafRef.current); };
   }, [target, duration, enabled]);
-  return value;
+  // The effect skips a 0 target, so show it directly (e.g. after a club switch).
+  return target === 0 ? 0 : value;
 }
 
 // ── Components ────────────────────────────────────────────────────
@@ -592,7 +603,8 @@ export default function StatisticsPage() {
   const locale = useLocale();
   const dateLocale = locale === 'el' ? 'el-GR' : 'en-US';
 
-  const [stats, setStats]             = useState<CommunityStats | null>(null);
+  const [docs, setDocs]               = useState<Awaited<ReturnType<typeof getPublicMembers>> | null>(null);
+  const [club, setClub]               = useState<ClubId>('ALL');
   const [clubNameToId, setClubNameToId] = useState<Record<string, string>>({});
   const [loading, setLoading]         = useState(true);
   const [ready, setReady]             = useState(false);
@@ -625,11 +637,16 @@ export default function StatisticsPage() {
         });
       });
       setClubNameToId(nameMap);
-      setStats(computeStats(docs, t));
+      setDocs(docs);
       setLoading(false);
       setTimeout(() => setReady(true), 80);
     }).catch(e => { console.error(e); setLoading(false); });
   }, [session]);
+
+  const stats = useMemo<CommunityStats | null>(
+    () => (docs ? computeStats(docs, t, club) : null),
+    [docs, t, club],
+  );
 
   const closeDD = useCallback(() => {
     setDDVis(false);
@@ -680,6 +697,21 @@ export default function StatisticsPage() {
         <div className="mb-8">
           <h1 className="text-3xl sm:text-4xl font-bold text-white mb-2">{t('pageHeading')}</h1>
           <p className="text-white/40 text-sm">{t('pageSubhead')}</p>
+        </div>
+
+        {/* Club filter (sticky under the nav) */}
+        <div className="sticky top-[73px] z-30 -mx-4 px-4 pt-2 pb-3 mb-6 bg-[#0A1628]/95 backdrop-blur">
+          <div className="flex gap-2">
+            {(['ALL', 'ACP', 'HAR'] as const).map(c => (
+              <button key={c} onClick={() => setClub(c)} aria-pressed={club === c}
+                className={`flex-1 px-3 py-2 rounded-full text-xs font-bold transition-all ${
+                  club === c ? 'bg-white text-[#0A1628]' : 'text-white/40 hover:text-white/60 border border-white/10'
+                }`}>
+                {c === 'ALL' ? t('clubAll') : c === 'ACP' ? 'ΛΕ.ΠΟ.Τ.Ε.' : 'H.A.R.'}
+              </button>
+            ))}
+          </div>
+          <p className="text-white/35 text-[11px] leading-snug mt-2 px-1">{t('clubScopeInfo')}</p>
         </div>
 
         {/* Hero numbers */}

@@ -18,15 +18,6 @@ interface EventEntry {
 }
 
 interface ClubCommunity {
-  byDistance: Record<string, { women: number; men: number }>;
-  topByCount: EventEntry[]; topByPct: EventEntry[];
-  menTopByCount: EventEntry[]; menTopByPct: EventEntry[];
-  womenSR: number; menSR: number;
-  womenWithSR: Array<{ name: string; srCount: number }>;
-  menWithSR:   Array<{ name: string; srCount: number }>;
-}
-
-interface CommunityData {
   totalWomen: number; totalMen: number; womenPct: number;
   byDistance: Record<string, { women: number; men: number }>;
   sortedYears: string[];
@@ -46,6 +37,11 @@ interface CommunityData {
   streakBuckets: Record<string, number>;
   globalMaxStreak: number; globalMaxStreakName: string;
   milestoneCounts: Record<string, number>;
+}
+
+// Every section exists per club too (same scope rules as the app's
+// Community screen), so the filter applies to the whole page.
+interface CommunityData extends ClubCommunity {
   byClub: { ACP: ClubCommunity; HAR: ClubCommunity };
 }
 
@@ -191,16 +187,11 @@ export default function CommunityPage() {
     );
   }
 
-  const total = data.totalWomen + data.totalMen;
-
-  // Club-scoped view — distance split, SR and top-events sections only
-  // (demographics/seasonality/streaks/milestones stay all-club, same scope
-  // Pantheon uses for its own busiestYear/streakHolder chips).
-  const clubView: ClubCommunity = club === 'ALL'
-    ? { byDistance: data.byDistance, topByCount: data.topByCount, topByPct: data.topByPct,
-        menTopByCount: data.menTopByCount, menTopByPct: data.menTopByPct,
-        womenSR: data.womenSR, menSR: data.menSR, womenWithSR: data.womenWithSR, menWithSR: data.menWithSR }
-    : data.byClub[club];
+  // Club-scoped view: ACP/HAR only count brevets certified by that club.
+  // Older cached payloads lacked the per-club sections, so fall back to all.
+  const scoped = club === 'ALL' ? undefined : data.byClub?.[club];
+  const view: ClubCommunity = scoped && 'totalWomen' in scoped ? scoped : data;
+  const total = view.totalWomen + view.totalMen;
 
   const chartTotal = t('chartTotal');
   const chartWomen = t('women');
@@ -208,28 +199,28 @@ export default function CommunityPage() {
   const chartNewWomen = t('chartNewWomen');
 
   // Chart data: yearly active riders
-  const yearlyData = data.sortedYears.map(y => ({
+  const yearlyData = view.sortedYears.map(y => ({
     year: y,
-    [chartTotal]: data.totalByYear[y] ?? 0,
-    [chartWomen]: data.womenByYear[y] ?? 0,
-    [chartNewMen]: data.newMenByYear[y] ?? 0,
-    [chartNewWomen]: data.newWomenByYear[y] ?? 0,
+    [chartTotal]: view.totalByYear[y] ?? 0,
+    [chartWomen]: view.womenByYear[y] ?? 0,
+    [chartNewMen]: view.newMenByYear[y] ?? 0,
+    [chartNewWomen]: view.newWomenByYear[y] ?? 0,
   }));
 
   // Seasonality data
   const monthData = Array.from({ length: 12 }, (_, i) => ({
     m: months[i],
-    [chartTotal]: data.eventsByMonth[(i + 1).toString()] ?? 0,
-    [chartWomen]: data.eventsByMonthWomen[(i + 1).toString()] ?? 0,
+    [chartTotal]: view.eventsByMonth[(i + 1).toString()] ?? 0,
+    [chartWomen]: view.eventsByMonthWomen[(i + 1).toString()] ?? 0,
   }));
 
   // Top events by selected gender + sort
   const topEvents = evtGender === 'F'
-    ? (evtSort === 'count' ? clubView.topByCount : clubView.topByPct)
-    : (evtSort === 'count' ? clubView.menTopByCount : clubView.menTopByPct);
+    ? (evtSort === 'count' ? view.topByCount : view.topByPct)
+    : (evtSort === 'count' ? view.menTopByCount : view.menTopByPct);
 
   // Streak distribution
-  const streakEntries = Object.entries(data.streakBuckets)
+  const streakEntries = Object.entries(view.streakBuckets)
     .map(([k, v]) => ({ years: parseInt(k), count: v }))
     .sort((a, b) => a.years - b.years);
 
@@ -239,38 +230,43 @@ export default function CommunityPage() {
       <div className="px-4 pt-8 pb-6 max-w-3xl mx-auto">
         <h1 className="text-white font-bold text-2xl">{t('heading')}</h1>
         <p className="text-white/40 text-sm mt-1">
-          {t('subheading', { count: total.toLocaleString(dateLocale), years: data.sortedYears.length })}
+          {t('subheading', { count: total.toLocaleString(dateLocale), years: view.sortedYears.length })}
         </p>
       </div>
 
-      <div className="max-w-3xl mx-auto px-4 space-y-5">
+      {/* ── Club filter (sticky under the nav, page-wide) ─────────── */}
+      <div className="sticky top-[73px] z-30 bg-[#0A1628]/95 backdrop-blur">
+        <div className="max-w-3xl mx-auto px-4 pt-2 pb-3">
+          <div className="flex gap-2">
+            {(['ALL', 'ACP', 'HAR'] as const).map(c => (
+              <button key={c} onClick={() => setClub(c)} aria-pressed={club === c}
+                className={`flex-1 px-3 py-2 rounded-full text-xs font-bold transition-all ${
+                  club === c ? 'bg-white text-[#0A1628]' : 'text-white/40 hover:text-white/60 border border-white/10'
+                }`}>
+                {c === 'ALL' ? t('clubAll') : c === 'ACP' ? 'ΛΕ.ΠΟ.Τ.Ε.' : 'H.A.R.'}
+              </button>
+            ))}
+          </div>
+          <p className="text-white/35 text-[11px] leading-snug mt-2 px-1">{t('clubScopeInfo')}</p>
+        </div>
+      </div>
+
+      <div className="max-w-3xl mx-auto px-4 space-y-5 mt-2">
 
         {/* ── Gender split ─────────────────────────────────────────── */}
         <Card>
           <SectionTitle>{t('genderSplitTitle')}</SectionTitle>
           <div className="flex gap-3">
-            <GenderPill gender="F" count={data.totalWomen} pct={data.womenPct} color="#ec4899" dateLocale={dateLocale} />
-            <GenderPill gender="M" count={data.totalMen}   pct={100 - data.womenPct} color="#60a5fa" dateLocale={dateLocale} />
+            <GenderPill gender="F" count={view.totalWomen} pct={view.womenPct} color="#ec4899" dateLocale={dateLocale} />
+            <GenderPill gender="M" count={view.totalMen}   pct={100 - view.womenPct} color="#60a5fa" dateLocale={dateLocale} />
           </div>
         </Card>
-
-        {/* ── Club filter ──────────────────────────────────────────── */}
-        <div className="flex gap-2">
-          {(['ALL', 'ACP', 'HAR'] as const).map(c => (
-            <button key={c} onClick={() => setClub(c)}
-              className={`flex-1 px-3 py-2 rounded-full text-xs font-bold transition-all ${
-                club === c ? 'bg-white text-[#0A1628]' : 'text-white/40 hover:text-white/60 border border-white/10'
-              }`}>
-              {c === 'ALL' ? t('clubAll') : c === 'ACP' ? 'ΛΕ.ΠΟ.Τ.Ε.' : 'H.A.R.'}
-            </button>
-          ))}
-        </div>
 
         {/* ── Distance distribution ─────────────────────────────────── */}
         <Card>
           <SectionTitle>{t('distanceDistTitle')}</SectionTitle>
           <div className="space-y-3">
-            {Object.entries(clubView.byDistance)
+            {Object.entries(view.byDistance)
               .sort((a, b) => parseInt(a[0]) - parseInt(b[0]))
               .map(([dist, { women, men }]) => {
                 const tot = women + men;
@@ -330,17 +326,17 @@ export default function CommunityPage() {
           <SectionTitle>{t('pioneersTitle')}</SectionTitle>
           <div className="flex gap-3">
             <PioneerCard
-              name={data.firstWomanName} year={data.firstWomanYear}
-              firstEvent={data.firstWomanEvent}
-              lastBrevetName={data.firstWomanLastBrevetName}
-              lastBrevetYear={data.firstWomanLastBrevetYear}
+              name={view.firstWomanName} year={view.firstWomanYear}
+              firstEvent={view.firstWomanEvent}
+              lastBrevetName={view.firstWomanLastBrevetName}
+              lastBrevetYear={view.firstWomanLastBrevetYear}
               gender="F"
             />
             <PioneerCard
-              name={data.firstManName} year={data.firstManYear}
-              firstEvent={data.firstManEvent}
-              lastBrevetName={data.firstManLastBrevetName}
-              lastBrevetYear={data.firstManLastBrevetYear}
+              name={view.firstManName} year={view.firstManYear}
+              firstEvent={view.firstManEvent}
+              lastBrevetName={view.firstManLastBrevetName}
+              lastBrevetYear={view.firstManLastBrevetYear}
               gender="M"
             />
           </div>
@@ -351,11 +347,11 @@ export default function CommunityPage() {
           <SectionTitle>Super Randonneurs</SectionTitle>
           <div className="flex gap-2 mb-4">
             <div className="flex-1 rounded-xl p-3 text-center border border-pink-500/30 bg-pink-500/10">
-              <div className="text-pink-400 font-bold text-2xl">{clubView.womenSR}</div>
+              <div className="text-pink-400 font-bold text-2xl">{view.womenSR}</div>
               <div className="text-white/40 text-xs mt-0.5">{t('womenSrLabel')}</div>
             </div>
             <div className="flex-1 rounded-xl p-3 text-center border border-blue-500/30 bg-blue-500/10">
-              <div className="text-blue-400 font-bold text-2xl">{clubView.menSR}</div>
+              <div className="text-blue-400 font-bold text-2xl">{view.menSR}</div>
               <div className="text-white/40 text-xs mt-0.5">{t('menSrLabel')}</div>
             </div>
           </div>
@@ -370,7 +366,7 @@ export default function CommunityPage() {
             </button>
           </div>
           <div className="flex flex-wrap gap-2 max-h-40 overflow-y-auto pr-1">
-            {(srGender === 'F' ? clubView.womenWithSR : clubView.menWithSR).map((r, i) => (
+            {(srGender === 'F' ? view.womenWithSR : view.menWithSR).map((r, i) => (
               <div key={i}
                 className="flex items-center gap-1.5 rounded-full px-3 py-1 border text-xs"
                 style={{
@@ -435,8 +431,8 @@ export default function CommunityPage() {
           <div className="mb-4 rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 flex items-center gap-3">
             <div className="text-3xl">🔥</div>
             <div>
-              <div className="text-amber-300 font-bold">{data.globalMaxStreakName}</div>
-              <div className="text-white/40 text-xs">{t('streakRecordSub', { years: data.globalMaxStreak })}</div>
+              <div className="text-amber-300 font-bold">{view.globalMaxStreakName}</div>
+              <div className="text-white/40 text-xs">{t('streakRecordSub', { years: view.globalMaxStreak })}</div>
             </div>
           </div>
           <div className="space-y-2">
@@ -463,7 +459,7 @@ export default function CommunityPage() {
             {[['10', '🌱'], ['25', '🥉'], ['50', '🥈'], ['100', '🥇'], ['200', '🏆']].map(([k, emoji]) => (
               <div key={k} className="rounded-xl border border-white/10 p-3 text-center bg-white/5">
                 <div className="text-xl mb-1">{emoji}</div>
-                <div className="text-white font-bold text-lg">{data.milestoneCounts[k] ?? 0}</div>
+                <div className="text-white font-bold text-lg">{view.milestoneCounts[k] ?? 0}</div>
                 <div className="text-white/40 text-xs">{k}+</div>
               </div>
             ))}

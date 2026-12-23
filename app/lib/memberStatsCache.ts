@@ -9,11 +9,21 @@ import { adminDb } from './firebaseAdmin';
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
+// Greek abbreviations as stored in `dt` ("Κυρ 12 Σεπ 2023") — same map as
+// the app's _Stats._parseMonthFromDt.
+const GREEK_MONTHS: [string, number][] = [
+  ['Ιαν', 1], ['Φεβ', 2], ['Μαρ', 3], ['Απρ', 4],
+  ['Μαΐ', 5], ['Μαϊ', 5], ['Μάϊ', 5], ['Μάι', 5], ['Μαι', 5],
+  ['Ιουν', 6], ['Ιουλ', 7], ['Αυγ', 8], ['Σεπ', 9], ['Οκτ', 10], ['Νοε', 11], ['Δεκ', 12],
+];
+
 function parseMonth(dt: string): number | null {
   if (dt.length >= 7 && dt[4] === '-') {
     const m = parseInt(dt.substring(5, 7));
     return m >= 1 && m <= 12 ? m : null;
   }
+  const greek = GREEK_MONTHS.find(([k]) => dt.includes(k));
+  if (greek) return greek[1];
   const parts = dt.split(/[/\-.]/);
   if (parts.length >= 3) {
     const m = parseInt(parts[1]);
@@ -78,39 +88,15 @@ async function computeAllStats() {
   const snap = await adminDb.collection('members').get();
 
   // ── Community accumulators ────────────────────────────────────────────────
-  let totalWomen = 0, totalMen = 0;
-  const womenPerDist: Record<number, Set<string>> = {};
-  const menPerDist:   Record<number, Set<string>> = {};
-  // Club-scoped distance sets — power the Community page's ACP/HAR filter,
-  // mirroring Pantheon's own byClub split (a distance only counts toward a
-  // club if that club's homologation field on the event is certified).
-  const womenPerDistAcp: Record<number, Set<string>> = {};
-  const menPerDistAcp:   Record<number, Set<string>> = {};
-  const womenPerDistHar: Record<number, Set<string>> = {};
-  const menPerDistHar:   Record<number, Set<string>> = {};
-  const womenYearSets: Record<string, Set<string>> = {};
-  const totalYearSets: Record<string, Set<string>> = {};
-  const eventMap:    Record<string, { women: number; total: number; date: string; og: string }> = {};
-  const eventMapAcp: Record<string, { women: number; total: number; date: string; og: string }> = {};
-  const eventMapHar: Record<string, { women: number; total: number; date: string; og: string }> = {};
+  // Riders with at least one brevet, kept for the per-club Community pass
+  // below (buildCommunityScope). SR stays here: it is always club-pure.
+  const communityRows: Array<{ uid: string; gender: string; displayName: string; history: Record<string, unknown> }> = [];
   const womenSrByUid: Record<string, number> = {};
   const menSrByUid:   Record<string, number> = {};
   const womenSrByUidAcp: Record<string, number> = {};
   const menSrByUidAcp:   Record<string, number> = {};
   const womenSrByUidHar: Record<string, number> = {};
   const menSrByUidHar:   Record<string, number> = {};
-  const eventsByMonth:      Record<number, number> = {};
-  const eventsByMonthWomen: Record<number, number> = {};
-  const newWomenByYear:  Record<string, number> = {};
-  const newMenByYear:    Record<string, number> = {};
-  const lastWomenByYear: Record<string, number> = {};
-  const lastMenByYear:   Record<string, number> = {};
-  let firstWomanName = '', firstWomanYear = '9999', firstWomanEvent = '';
-  let firstWomanLastBrevetName = '', firstWomanLastBrevetYear = '';
-  let firstManName = '',   firstManYear   = '9999', firstManEvent   = '';
-  let firstManLastBrevetName   = '', firstManLastBrevetYear   = '';
-  let firstWomanHistory: Record<string, any> | null = null;
-  let firstManHistory:   Record<string, any> | null = null;
 
   // ── Pantheon accumulators ─────────────────────────────────────────────────
   let totalKm = 0, totalBrevets = 0, totalRiders = 0;
@@ -187,10 +173,6 @@ async function computeAllStats() {
     } catch { continue; }
 
     let memberHasEvents = false;
-    const memberDistances = new Set<number>();
-    const memberDistancesAcp = new Set<number>();
-    const memberDistancesHar = new Set<number>();
-    const yearsWithEvents: string[] = [];
 
     // Per-club (ACP / HAR) totals — an event only counts toward a club if that
     // club's homologation field on it is certified, per AGENTS.md club rules.
@@ -207,10 +189,7 @@ async function computeAllStats() {
       if (events.length === 0) continue;
       memberHasEvents = true;
 
-      yearsWithEvents.push(year);
       ridersByYear[year] = (ridersByYear[year] ?? 0) + 1;
-      (totalYearSets[year]  ??= new Set<string>()).add(uid);
-      if (gender === 'F') (womenYearSets[year] ??= new Set<string>()).add(uid);
       (memberYearSets[uid] ??= new Set<string>()).add(year);
       memberEventCounts[uid] = (memberEventCounts[uid] ?? 0) + events.length;
 
@@ -223,40 +202,14 @@ async function computeAllStats() {
       for (const ev of events) {
         const d   = parseInt(ev.d?.toString() ?? '0') || 0;
         const asc = parseFloat(ev.as?.toString() ?? '0') || 0;
-        memberDistances.add(d);
         yearDists.add(d);
         allAscent += asc;
         fdcHoursTotal += fdcHoursFromEvent(ev);
         yearKmAll += d; yearAscAll += asc; yearBrevetsAll++;
         const certAcp = isCertified(ev.acp);
         const certHar = isCertified(ev.har);
-        if (certAcp) { acpKm += d; acpAscent += asc; acpBrevets++; acpYearDists.add(d); yearKmAcp += d; yearAscAcp += asc; yearBrevetsAcp++; memberDistancesAcp.add(d); }
-        if (certHar) { harKm += d; harAscent += asc; harBrevets++; harYearDists.add(d); yearKmHar += d; yearAscHar += asc; yearBrevetsHar++; memberDistancesHar.add(d); }
-
-        const month = parseMonth(ev.dt?.toString() ?? '');
-        if (month !== null) {
-          eventsByMonth[month] = (eventsByMonth[month] ?? 0) + 1;
-          if (gender === 'F') eventsByMonthWomen[month] = (eventsByMonthWomen[month] ?? 0) + 1;
-        }
-
-        const evKey = `${ev.n ?? ''}__${ev.dt ?? ''}`;
-        const cur   = eventMap[evKey];
-        if (!cur) {
-          eventMap[evKey] = { women: gender === 'F' ? 1 : 0, total: 1, date: ev.dt?.toString() ?? '', og: ev.og?.toString() ?? '' };
-        } else {
-          cur.women += gender === 'F' ? 1 : 0;
-          cur.total += 1;
-        }
-        if (certAcp) {
-          const curAcp = eventMapAcp[evKey];
-          if (!curAcp) eventMapAcp[evKey] = { women: gender === 'F' ? 1 : 0, total: 1, date: ev.dt?.toString() ?? '', og: ev.og?.toString() ?? '' };
-          else { curAcp.women += gender === 'F' ? 1 : 0; curAcp.total += 1; }
-        }
-        if (certHar) {
-          const curHar = eventMapHar[evKey];
-          if (!curHar) eventMapHar[evKey] = { women: gender === 'F' ? 1 : 0, total: 1, date: ev.dt?.toString() ?? '', og: ev.og?.toString() ?? '' };
-          else { curHar.women += gender === 'F' ? 1 : 0; curHar.total += 1; }
-        }
+        if (certAcp) { acpKm += d; acpAscent += asc; acpBrevets++; acpYearDists.add(d); yearKmAcp += d; yearAscAcp += asc; yearBrevetsAcp++; }
+        if (certHar) { harKm += d; harAscent += asc; harBrevets++; harYearDists.add(d); yearKmHar += d; yearAscHar += asc; yearBrevetsHar++; }
 
         // ── Universe accumulation ────────────────────────────────────────────
         const evOg   = ev.og?.toString() ?? '';
@@ -278,15 +231,6 @@ async function computeAllStats() {
           if (evOg) routeOrganizer[rk] = evOg;
           if (!routeFirstYear[rk] || year < routeFirstYear[rk]) routeFirstYear[rk] = year;
           if (!routeLastYear[rk]  || year > routeLastYear[rk])  routeLastYear[rk]  = year;
-        }
-
-        if (gender === 'F' && year < firstWomanYear) {
-          firstWomanYear = year; firstWomanName = displayName;
-          firstWomanEvent = ev.n?.toString() ?? ''; firstWomanHistory = history;
-        }
-        if (gender === 'M' && year < firstManYear) {
-          firstManYear = year; firstManName = displayName;
-          firstManEvent = ev.n?.toString() ?? ''; firstManHistory = history;
         }
       }
 
@@ -324,7 +268,7 @@ async function computeAllStats() {
 
     if (!memberHasEvents) continue;
 
-    if (gender === 'F') totalWomen++; else totalMen++;
+    communityRows.push({ uid, gender, displayName, history });
     totalRiders++;
     totalKm      += km;
     totalBrevets += brevets;
@@ -337,23 +281,98 @@ async function computeAllStats() {
     if (acpSrCount > 0) { if (gender === 'F') womenSrByUidAcp[uid] = acpSrCount; else menSrByUidAcp[uid] = acpSrCount; }
     if (harSrCount > 0) { if (gender === 'F') womenSrByUidHar[uid] = harSrCount; else menSrByUidHar[uid] = harSrCount; }
     if (fdcHoursTotal > 0) fdcMembers.push({ uid, name: displayName, totalFdcHours: fdcHoursTotal, lepoteId, harId });
+  }
 
-    for (const d of memberDistances) {
-      if (gender === 'F') (womenPerDist[d] ??= new Set<string>()).add(uid);
-      else                (menPerDist[d]   ??= new Set<string>()).add(uid);
-    }
-    for (const d of memberDistancesAcp) {
-      if (gender === 'F') (womenPerDistAcp[d] ??= new Set<string>()).add(uid);
-      else                (menPerDistAcp[d]   ??= new Set<string>()).add(uid);
-    }
-    for (const d of memberDistancesHar) {
-      if (gender === 'F') (womenPerDistHar[d] ??= new Set<string>()).add(uid);
-      else                (menPerDistHar[d]   ??= new Set<string>()).add(uid);
-    }
+  // ── Post-processing: Community ────────────────────────────────────────────
+  // Same scope rule as the app's Community screen (_Stats.compute): the
+  // analysis is brevet-based, so in ACP/HAR scope only events certified by
+  // that club count, and a rider belongs to the club once they have at least
+  // one such brevet. 'ALL' keeps every event. SR is not part of this — it is
+  // always club-pure and built separately below.
+  type CommunityScope = 'ALL' | 'ACP' | 'HAR';
+  type EvAgg = { women: number; total: number; date: string; og: string };
+  type RawEv = { d?: unknown; dt?: unknown; n?: unknown; og?: unknown; acp?: unknown; har?: unknown };
+  type ScopedHistory = Record<string, { events: RawEv[] }>;
 
-    if (yearsWithEvents.length > 0) {
-      yearsWithEvents.sort();
-      const fy = yearsWithEvents[0], ly = yearsWithEvents[yearsWithEvents.length - 1];
+  function buildCommunityScope(scope: CommunityScope) {
+    const inScope = (ev: RawEv) => scope === 'ALL' || isCertified(scope === 'ACP' ? ev.acp : ev.har);
+    let totalWomen = 0, totalMen = 0;
+    const womenPerDist: Record<number, Set<string>> = {};
+    const menPerDist:   Record<number, Set<string>> = {};
+    const womenYearSets: Record<string, Set<string>> = {};
+    const totalYearSets: Record<string, Set<string>> = {};
+    const eventMap: Record<string, EvAgg> = {};
+    const eventsByMonth:      Record<number, number> = {};
+    const eventsByMonthWomen: Record<number, number> = {};
+    const newWomenByYear:  Record<string, number> = {};
+    const newMenByYear:    Record<string, number> = {};
+    const lastWomenByYear: Record<string, number> = {};
+    const lastMenByYear:   Record<string, number> = {};
+    const scopeYearSets:    Record<string, Set<string>> = {};
+    const scopeEventCounts: Record<string, number> = {};
+    let firstWomanName = '', firstWomanYear = '9999', firstWomanEvent = '';
+    let firstManName = '',   firstManYear   = '9999', firstManEvent   = '';
+    let firstWomanHistory: ScopedHistory | null = null;
+    let firstManHistory:   ScopedHistory | null = null;
+
+    for (const { uid, gender, displayName, history: fullHistory } of communityRows) {
+      // The rider's history narrowed to in-scope events (years left empty
+      // are dropped), so the pioneers' "last brevet" respects the scope too.
+      const history: ScopedHistory = {};
+      for (const [year, data] of Object.entries(fullHistory)) {
+        const raw = (data as { events?: unknown } | null)?.events;
+        const all: RawEv[] = Array.isArray(raw) ? raw : [];
+        const events = scope === 'ALL' ? all : all.filter(inScope);
+        if (events.length > 0) history[year] = { events };
+      }
+      const years = Object.keys(history);
+      if (years.length === 0) continue;
+
+      const memberDistances = new Set<number>();
+      for (const year of years) {
+        const events = history[year].events;
+        (totalYearSets[year] ??= new Set<string>()).add(uid);
+        if (gender === 'F') (womenYearSets[year] ??= new Set<string>()).add(uid);
+        (scopeYearSets[uid] ??= new Set<string>()).add(year);
+        scopeEventCounts[uid] = (scopeEventCounts[uid] ?? 0) + events.length;
+
+        for (const ev of events) {
+          memberDistances.add(parseInt(ev.d?.toString() ?? '0') || 0);
+
+          const month = parseMonth(ev.dt?.toString() ?? '');
+          if (month !== null) {
+            eventsByMonth[month] = (eventsByMonth[month] ?? 0) + 1;
+            if (gender === 'F') eventsByMonthWomen[month] = (eventsByMonthWomen[month] ?? 0) + 1;
+          }
+
+          const evKey = `${ev.n ?? ''}__${ev.dt ?? ''}`;
+          const cur   = eventMap[evKey];
+          if (!cur) {
+            eventMap[evKey] = { women: gender === 'F' ? 1 : 0, total: 1, date: ev.dt?.toString() ?? '', og: ev.og?.toString() ?? '' };
+          } else {
+            cur.women += gender === 'F' ? 1 : 0;
+            cur.total += 1;
+          }
+
+          if (gender === 'F' && year < firstWomanYear) {
+            firstWomanYear = year; firstWomanName = displayName;
+            firstWomanEvent = ev.n?.toString() ?? ''; firstWomanHistory = history;
+          }
+          if (gender === 'M' && year < firstManYear) {
+            firstManYear = year; firstManName = displayName;
+            firstManEvent = ev.n?.toString() ?? ''; firstManHistory = history;
+          }
+        }
+      }
+
+      if (gender === 'F') totalWomen++; else totalMen++;
+      for (const d of memberDistances) {
+        if (gender === 'F') (womenPerDist[d] ??= new Set<string>()).add(uid);
+        else                (menPerDist[d]   ??= new Set<string>()).add(uid);
+      }
+
+      const sortedMemberYears = [...years].sort();
+      const fy = sortedMemberYears[0], ly = sortedMemberYears[sortedMemberYears.length - 1];
       if (gender === 'F') {
         newWomenByYear[fy]  = (newWomenByYear[fy]  ?? 0) + 1;
         lastWomenByYear[ly] = (lastWomenByYear[ly] ?? 0) + 1;
@@ -362,29 +381,14 @@ async function computeAllStats() {
         lastMenByYear[ly] = (lastMenByYear[ly] ?? 0) + 1;
       }
     }
-  }
 
-  // ── Post-processing: Community ────────────────────────────────────────────
-  if (firstWomanHistory) { const lb = resolveLastBrevet(firstWomanHistory); firstWomanLastBrevetName = lb.name; firstWomanLastBrevetYear = lb.year; }
-  if (firstManHistory)   { const lb = resolveLastBrevet(firstManHistory);   firstManLastBrevetName   = lb.name; firstManLastBrevetYear   = lb.year; }
-
-  function buildByDistance(wPerDist: Record<number, Set<string>>, mPerDist: Record<number, Set<string>>) {
-    const bd: Record<number, { women: number; men: number }> = {};
+    const byDistance: Record<number, { women: number; men: number }> = {};
     for (const d of [200, 300, 400, 600, 1200]) {
-      const w = wPerDist[d]?.size ?? 0; const m = mPerDist[d]?.size ?? 0;
-      if (w + m > 0) bd[d] = { women: w, men: m };
+      const w = womenPerDist[d]?.size ?? 0; const m = menPerDist[d]?.size ?? 0;
+      if (w + m > 0) byDistance[d] = { women: w, men: m };
     }
-    return bd;
-  }
-  const byDistance    = buildByDistance(womenPerDist,    menPerDist);
-  const byDistanceAcp = buildByDistance(womenPerDistAcp, menPerDistAcp);
-  const byDistanceHar = buildByDistance(womenPerDistHar, menPerDistHar);
 
-  // Club-scoped event top-lists — same ranking logic as the all-club version,
-  // just fed from the club's own event map (an event only appears in it if
-  // that club certified it).
-  function buildEventLists(map: Record<string, { women: number; total: number; date: string; og: string }>) {
-    const allEvts = Object.entries(map).map(([key, val]) => {
+    const allEvts = Object.entries(eventMap).map(([key, val]) => {
       const i = key.indexOf('__');
       return { name: i >= 0 ? key.substring(0, i) : key, date: val.date, og: val.og, women: val.women, men: val.total - val.women, total: val.total };
     });
@@ -394,32 +398,56 @@ async function computeAllStats() {
     const menEvts       = [...allEvts].filter(e => e.men > 0).sort((a, b) => b.men - a.men);
     const menTopByCount = menEvts.slice(0, 5);
     const menTopByPct   = [...menEvts].filter(e => e.total >= 4).sort((a, b) => (b.men / b.total) - (a.men / a.total)).slice(0, 5);
-    return { topByCount, topByPct, menTopByCount, menTopByPct };
-  }
-  const evtListsAll = buildEventLists(eventMap);
-  const evtListsAcp = buildEventLists(eventMapAcp);
-  const evtListsHar = buildEventLists(eventMapHar);
-  const { topByCount, topByPct, menTopByCount, menTopByPct } = evtListsAll;
 
-  const womenByYear: Record<string, number> = {};
-  const totalByYear: Record<string, number> = {};
-  for (const [y, s] of Object.entries(womenYearSets)) womenByYear[y] = s.size;
-  for (const [y, s] of Object.entries(totalYearSets)) totalByYear[y] = s.size;
-  const sortedYears = Object.keys(totalByYear).sort();
+    const womenByYear: Record<string, number> = {};
+    const totalByYear: Record<string, number> = {};
+    for (const [y, s] of Object.entries(womenYearSets)) womenByYear[y] = s.size;
+    for (const [y, s] of Object.entries(totalYearSets)) totalByYear[y] = s.size;
+    const sortedYears = Object.keys(totalByYear).sort();
 
-  const streakBuckets: Record<number, number> = {};
-  let globalMaxStreak = 0, globalMaxStreakName = '';
-  for (const [uid, yearSet] of Object.entries(memberYearSets)) {
-    const years = [...yearSet].map(y => parseInt(y)).sort((a, b) => a - b);
-    if (years.length === 0) continue;
-    let maxStreak = 1, cur = 1;
-    for (let j = 1; j < years.length; j++) {
-      if (years[j] === years[j - 1] + 1) { cur++; if (cur > maxStreak) maxStreak = cur; }
-      else cur = 1;
+    const streakBuckets: Record<number, number> = {};
+    let globalMaxStreak = 0, globalMaxStreakName = '';
+    for (const [uid, yearSet] of Object.entries(scopeYearSets)) {
+      const ys = [...yearSet].map(y => parseInt(y)).sort((a, b) => a - b);
+      let maxStreak = 1, cur = 1;
+      for (let j = 1; j < ys.length; j++) {
+        if (ys[j] === ys[j - 1] + 1) { cur++; if (cur > maxStreak) maxStreak = cur; }
+        else cur = 1;
+      }
+      streakBuckets[maxStreak] = (streakBuckets[maxStreak] ?? 0) + 1;
+      if (maxStreak > globalMaxStreak) { globalMaxStreak = maxStreak; globalMaxStreakName = memberNames[uid] ?? ''; }
     }
-    streakBuckets[maxStreak] = (streakBuckets[maxStreak] ?? 0) + 1;
-    if (maxStreak > globalMaxStreak) { globalMaxStreak = maxStreak; globalMaxStreakName = memberNames[uid] ?? ''; }
+
+    const milestoneCounts: Record<string, number> = { '10': 0, '25': 0, '50': 0, '100': 0, '200': 0 };
+    for (const count of Object.values(scopeEventCounts)) {
+      if (count >= 10)  milestoneCounts['10']++;
+      if (count >= 25)  milestoneCounts['25']++;
+      if (count >= 50)  milestoneCounts['50']++;
+      if (count >= 100) milestoneCounts['100']++;
+      if (count >= 200) milestoneCounts['200']++;
+    }
+
+    const lbW = firstWomanHistory ? resolveLastBrevet(firstWomanHistory) : { name: '', year: '' };
+    const lbM = firstManHistory   ? resolveLastBrevet(firstManHistory)   : { name: '', year: '' };
+    const totalGender = totalWomen + totalMen;
+    return {
+      totalWomen, totalMen,
+      womenPct: totalGender > 0 ? Math.round((totalWomen / totalGender) * 1000) / 10 : 0,
+      byDistance, sortedYears, womenByYear, totalByYear,
+      newWomenByYear, newMenByYear, lastWomenByYear, lastMenByYear,
+      topByCount, topByPct, menTopByCount, menTopByPct,
+      firstWomanName, firstWomanYear: firstWomanYear === '9999' ? '' : firstWomanYear,
+      firstWomanEvent, firstWomanLastBrevetName: lbW.name, firstWomanLastBrevetYear: lbW.year,
+      firstManName,   firstManYear:   firstManYear   === '9999' ? '' : firstManYear,
+      firstManEvent,  firstManLastBrevetName:   lbM.name, firstManLastBrevetYear:   lbM.year,
+      eventsByMonth, eventsByMonthWomen,
+      streakBuckets, globalMaxStreak, globalMaxStreakName,
+      milestoneCounts,
+    };
   }
+  const communityAll = buildCommunityScope('ALL');
+  const communityAcp = buildCommunityScope('ACP');
+  const communityHar = buildCommunityScope('HAR');
 
   function buildSrLists(wSr: Record<string, number>, mSr: Record<string, number>) {
     const womenWithSR = Object.entries(wSr).map(([uid, srCount]) => ({ name: memberNames[uid] ?? '', srCount })).sort((a, b) => a.name.localeCompare(b.name, 'el'));
@@ -429,18 +457,6 @@ async function computeAllStats() {
   const srAll = buildSrLists(womenSrByUid,    menSrByUid);
   const srAcp = buildSrLists(womenSrByUidAcp, menSrByUidAcp);
   const srHar = buildSrLists(womenSrByUidHar, menSrByUidHar);
-  const { womenSR, menSR, womenWithSR, menWithSR } = srAll;
-
-  const milestoneCounts: Record<string, number> = { '10': 0, '25': 0, '50': 0, '100': 0, '200': 0 };
-  for (const count of Object.values(memberEventCounts)) {
-    if (count >= 10)  milestoneCounts['10']++;
-    if (count >= 25)  milestoneCounts['25']++;
-    if (count >= 50)  milestoneCounts['50']++;
-    if (count >= 100) milestoneCounts['100']++;
-    if (count >= 200) milestoneCounts['200']++;
-  }
-
-  const totalGender = totalWomen + totalMen;
 
   // ── Post-processing: Pantheon ─────────────────────────────────────────────
   let busiestYear = '', busiestYearCount = 0;
@@ -558,27 +574,15 @@ async function computeAllStats() {
 
   return {
     community: {
-      totalWomen, totalMen,
-      womenPct: totalGender > 0 ? Math.round((totalWomen / totalGender) * 1000) / 10 : 0,
-      byDistance, sortedYears, womenByYear, totalByYear,
-      newWomenByYear, newMenByYear, lastWomenByYear, lastMenByYear,
-      topByCount, topByPct, menTopByCount, menTopByPct,
-      womenSR, menSR,
-      womenWithSR, menWithSR,
-      firstWomanName, firstWomanYear: firstWomanYear === '9999' ? '' : firstWomanYear,
-      firstWomanEvent, firstWomanLastBrevetName, firstWomanLastBrevetYear,
-      firstManName,   firstManYear:   firstManYear   === '9999' ? '' : firstManYear,
-      firstManEvent,  firstManLastBrevetName,   firstManLastBrevetYear,
-      eventsByMonth, eventsByMonthWomen,
-      streakBuckets, globalMaxStreak, globalMaxStreakName,
-      milestoneCounts,
-      // Club-scoped breakdown — powers the ACP/HAR filter on the Community
-      // page, mirroring Pantheon's own byClub. Demographic/seasonal sections
-      // (pioneers, yearly chart, streaks, milestones) stay all-club, same
-      // scope choice Pantheon made for busiestYear/streakHolder.
+      ...communityAll,
+      womenSR: srAll.womenSR, menSR: srAll.menSR,
+      womenWithSR: srAll.womenWithSR, menWithSR: srAll.menWithSR,
+      // Club-scoped versions of every section — powers the page-wide
+      // ΛΕ.ΠΟ.Τ.Ε. / H.A.R. filter on the Community page (same scope rules
+      // as the app). SR lists are the club-pure ones.
       byClub: {
-        ACP: { byDistance: byDistanceAcp, womenSR: srAcp.womenSR, menSR: srAcp.menSR, womenWithSR: srAcp.womenWithSR, menWithSR: srAcp.menWithSR, ...evtListsAcp },
-        HAR: { byDistance: byDistanceHar, womenSR: srHar.womenSR, menSR: srHar.menSR, womenWithSR: srHar.womenWithSR, menWithSR: srHar.menWithSR, ...evtListsHar },
+        ACP: { ...communityAcp, womenSR: srAcp.womenSR, menSR: srAcp.menSR, womenWithSR: srAcp.womenWithSR, menWithSR: srAcp.menWithSR },
+        HAR: { ...communityHar, womenSR: srHar.womenSR, menSR: srHar.menSR, womenWithSR: srHar.womenWithSR, menWithSR: srHar.menWithSR },
       },
     },
     pantheon: {
