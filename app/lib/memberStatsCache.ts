@@ -6,6 +6,7 @@
 
 import { unstable_cache } from 'next/cache';
 import { adminDb } from './firebaseAdmin';
+import { clubNamesFrom, organizerResolver, type ClubName } from './organizerName';
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -145,6 +146,12 @@ async function computeAllStats() {
   const routeFirstYear:     Record<string, string>      = {};
   const routeLastYear:      Record<string, string>      = {};
 
+  // One name per organizer, whether history wrote its name or its club id.
+  let clubList: ClubName[] = [];
+  try { clubList = clubNamesFrom((await adminDb!.collection('clubs').get()).docs); } catch { /* optional */ }
+  const resolveOrg = organizerResolver(clubList);
+  const ogName: Record<string, string> = {};
+
   // ── Single pass over all member documents ─────────────────────────────────
   for (const doc of snap.docs) {
     const raw       = doc.data();
@@ -212,7 +219,10 @@ async function computeAllStats() {
         if (certHar) { harKm += d; harAscent += asc; harBrevets++; harYearDists.add(d); yearKmHar += d; yearAscHar += asc; yearBrevetsHar++; }
 
         // ── Universe accumulation ────────────────────────────────────────────
-        const evOg   = ev.og?.toString() ?? '';
+        const org    = resolveOrg(ev.og);
+        // club id when known (for the logo), else the name as written
+        const evOg   = org ? (org.id ?? org.name) : '';
+        if (org) ogName[evOg] = org.name;
         const evName = (ev.n  ?? '').toString().trim();
         const evDist = parseInt(ev.d?.toString() ?? '0') || 0;
         if (evOg) {
@@ -348,7 +358,7 @@ async function computeAllStats() {
           const evKey = `${ev.n ?? ''}__${ev.dt ?? ''}`;
           const cur   = eventMap[evKey];
           if (!cur) {
-            eventMap[evKey] = { women: gender === 'F' ? 1 : 0, total: 1, date: ev.dt?.toString() ?? '', og: ev.og?.toString() ?? '' };
+            eventMap[evKey] = { women: gender === 'F' ? 1 : 0, total: 1, date: ev.dt?.toString() ?? '', og: resolveOrg(ev.og)?.name ?? '' };
           } else {
             cur.women += gender === 'F' ? 1 : 0;
             cur.total += 1;
@@ -538,19 +548,10 @@ async function computeAllStats() {
   }
 
   // ── Post-processing: Universe ─────────────────────────────────────────────
-  const clubNames: Record<string, string> = {};
-  try {
-    const clubsSnap = await adminDb!.collection('clubs').get();
-    for (const doc of clubsSnap.docs) {
-      const d = doc.data();
-      clubNames[doc.id] = (d.clubNameGr || d.name || doc.id) as string;
-    }
-  } catch { /* optional */ }
-
   const organizerRanking = Object.entries(ogParticipants)
     .map(([id, participants]) => ({
       id,
-      name:         clubNames[id] || id,
+      name:         ogName[id] || id,
       participants,
       uniqueRiders: ogRiders[id]?.size    ?? 0,
       brevets:      ogBrevetKeys[id]?.size ?? 0,
@@ -564,7 +565,7 @@ async function computeAllStats() {
       key,
       name:      routeDisplayName[key] ?? key,
       distance:  routeDistance[key]    ?? 0,
-      organizer: clubNames[routeOrganizer[key] ?? ''] || routeOrganizer[key] || '',
+      organizer: ogName[routeOrganizer[key] ?? ''] || routeOrganizer[key] || '',
       participants,
       editions:  routeEditions[key]?.size ?? 0,
       firstYear: routeFirstYear[key]      ?? '',

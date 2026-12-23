@@ -16,6 +16,7 @@ import {
   ResponsiveContainer, XAxis, YAxis, Tooltip, CartesianGrid, Legend,
 } from 'recharts';
 import { brevetTypeLabel } from '@/app/lib/brevetType';
+import { clubNamesFrom, organizerResolver, type Organizer } from '@/app/lib/organizerName';
 
 // ── Types ─────────────────────────────────────────────────────────
 type TFunc = ReturnType<typeof useTranslations>;
@@ -96,7 +97,8 @@ function fmtLarge(v: number) {
 // ── computeStats ──────────────────────────────────────────────────
 // club: ACP/HAR keep only brevets certified by that club (same scope rule as
 // the Community page and the app); ALL keeps every event.
-function computeStats(docs: any[], t: TFunc, club: ClubId = 'ALL'): CommunityStats {
+// resolveOrg: one name per organizer, whether history wrote its name or club id.
+function computeStats(docs: any[], t: TFunc, club: ClubId, resolveOrg: (og: unknown) => Organizer | null): CommunityStats {
   const inScope = (e: RawEvent) => club === 'ALL' || (club === 'ACP' ? hasAcp(e) : hasHar(e));
   const yearMemberMap = new Map<number, Map<string, RawEvent[]>>();
   const distMap  = new Map<number, number>();
@@ -143,7 +145,8 @@ function computeStats(docs: any[], t: TFunc, club: ClubId = 'ALL'): CommunitySta
 
       for (const evt of events) {
         const d = Number(evt.d) || 0;
-        const org = (evt.og || t('otherOrganizer')).slice(0, 22);
+        const o = resolveOrg(evt.og);
+        const org = (o?.name || t('otherOrganizer')).slice(0, 22);
         const hasA = hasAcp(evt);
         const hasH = hasHar(evt);
         const type = brevetTypeLabel(evt.t || 'BRM', hasH && !hasA); // HAR-only BRM reads «Brevet»
@@ -155,7 +158,8 @@ function computeStats(docs: any[], t: TFunc, club: ClubId = 'ALL'): CommunitySta
         }
         typeMap.set(type, (typeMap.get(type) ?? 0) + 1);
         orgMap.set(org, (orgMap.get(org) ?? 0) + 1);
-        if (!orgIdMap[org] && evt.eid) {
+        if (!orgIdMap[org] && o?.id) orgIdMap[org] = o.id;
+        else if (!orgIdMap[org] && evt.eid) {
           const parts = String(evt.eid).split('_');
           if (parts.length >= 4) orgIdMap[org] = parts[parts.length - 1];
         }
@@ -606,6 +610,7 @@ export default function StatisticsPage() {
   const [docs, setDocs]               = useState<Awaited<ReturnType<typeof getPublicMembers>> | null>(null);
   const [club, setClub]               = useState<ClubId>('ALL');
   const [clubNameToId, setClubNameToId] = useState<Record<string, string>>({});
+  const [resolveOrg, setResolveOrg]   = useState<(og: unknown) => Organizer | null>(() => organizerResolver([]));
   const [loading, setLoading]         = useState(true);
   const [ready, setReady]             = useState(false);
   const [activeChart, setActiveChart] = useState<ChartId>('participations');
@@ -637,6 +642,7 @@ export default function StatisticsPage() {
         });
       });
       setClubNameToId(nameMap);
+      setResolveOrg(() => organizerResolver(clubNamesFrom(clubSnap.docs)));
       setDocs(docs);
       setLoading(false);
       setTimeout(() => setReady(true), 80);
@@ -644,8 +650,8 @@ export default function StatisticsPage() {
   }, [session]);
 
   const stats = useMemo<CommunityStats | null>(
-    () => (docs ? computeStats(docs, t, club) : null),
-    [docs, t, club],
+    () => (docs ? computeStats(docs, t, club, resolveOrg) : null),
+    [docs, t, club, resolveOrg],
   );
 
   const closeDD = useCallback(() => {

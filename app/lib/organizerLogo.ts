@@ -26,6 +26,14 @@ const ID_ALIASES: Record<string, string> = {
   '65999': '659999',
 };
 
+// Numeric ids with a file in public/logos (others would be a broken image).
+const LOGO_FILES = new Set([
+  '000000', '650000', '650001', '650003', '650005', '650031', '650032', '650033', '650037', '650038',
+  '650050', '650054', '650060', '650061', '650063', '650064', '650065', '650067', '650069', '650078',
+  '650085', '650089', '650092', '650094', '650095', '650096', '650102', '659998', '659999',
+  '990000', '990001', '990002', '990003', '990004',
+]);
+
 // Keyword (accent/case-insensitive, substring match) → numeric organizer id.
 // Order matters: more specific entries should come before generic ones.
 const NAME_TO_ID: [string, string][] = [
@@ -81,7 +89,10 @@ export function resolveOrganizerLogoId(raw: string | null | undefined): string |
   if (!trimmed) return null;
 
   if (/^\d+$/.test(trimmed)) {
-    return ID_ALIASES[trimmed] ?? trimmed;
+    const id = ID_ALIASES[trimmed] ?? trimmed;
+    if (LOGO_FILES.has(id)) return id;
+    // 66xxxx: individual H.A.R. organizers, shown with the H.A.R. logo.
+    return id.startsWith('66') ? '659999' : null;
   }
 
   const upper = toUpper(trimmed);
