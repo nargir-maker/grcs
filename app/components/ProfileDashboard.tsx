@@ -1111,7 +1111,9 @@ function HistoryAnalysis({ history }: { history: Record<string, YearData> }) {
 // MAIN EXPORT: FilteredProfile
 // Renders everything below the header with club filtering applied
 // ══════════════════════════════════════════════════════════════════════════════
-export function FilteredProfile({ member }: { member: MemberProfile }) {
+// ownProfile=false: another member's public profile — as in the app, the
+// next-goal card is shown only on the rider's own profile.
+export function FilteredProfile({ member, ownProfile = true }: { member: MemberProfile; ownProfile?: boolean }) {
   const t = useTranslations('profileDashboard');
   const locale = useLocale();
   const dateLocale = locale === 'el' ? 'el-GR' : 'en-US';
@@ -1173,7 +1175,7 @@ export function FilteredProfile({ member }: { member: MemberProfile }) {
       </div>
 
       {/* Επόμενος Στόχος — this year's SR progress + next medal + best-year chase */}
-      <NextGoalCard member={filteredMember} activeClub={activeClub} />
+      {ownProfile && <NextGoalCard member={filteredMember} activeClub={activeClub} />}
 
       {/* Επιτεύγματα — medal images, always from full member stats */}
       <Epiteugmata member={filteredMember} />

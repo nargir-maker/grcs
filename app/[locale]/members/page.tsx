@@ -6,7 +6,7 @@
 
 import { useEffect, useState, useRef } from 'react';
 import { useSession } from 'next-auth/react';
-import { useRouter } from '@/i18n/navigation';
+import { useRouter, Link } from '@/i18n/navigation';
 import {
   collection, getDocs, query, where, orderBy, limit,
   startAfter, QueryDocumentSnapshot, DocumentData,
@@ -408,7 +408,12 @@ export default function MembersPage() {
         ) : (
           <>
             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
-              {members.map(m => <MemberCard key={m.id} m={m} />)}
+              {members.map(m => (
+                <Link key={m.id} href={`/members/${m.id}`}
+                  className="flex rounded-2xl focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 [&>div]:flex-1">
+                  <MemberCard m={m} />
+                </Link>
+              ))}
             </div>
 
             {hasMore && (

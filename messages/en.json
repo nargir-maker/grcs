@@ -562,7 +562,8 @@
     "tierNicknameHardcoreF": "The Unbending",
     "tierNicknameHardcoreM": "The Unbending",
     "tierNicknameLegendaryF": "The Mythical",
-    "tierNicknameLegendaryM": "The Mythical"
+    "tierNicknameLegendaryM": "The Mythical",
+    "compareButton": "Compare"
   },
   "profileDashboard": {
     "filterHint": "👆 Tap a logo to show stats per club",
@@ -1257,5 +1258,40 @@
     "nextTitle": "Next brevet of the year",
     "moreSameDay": "+{n} more the same day",
     "inDays": "{days, plural, =0 {today} =1 {tomorrow} other {in # days}}"
+  },
+  "memberProfile": {
+    "back": "Members",
+    "notFound": "Member not found",
+    "lockedTitle": "This profile is private",
+    "lockedBody": "This member has chosen not to show their history publicly.",
+    "compareButton": "Compare"
+  },
+  "compare": {
+    "title": "Compare",
+    "pickTitle": "Compare with...",
+    "searchHint": "Surname or ΛΕ.ΠΟ.Τ.Ε. / HAR number...",
+    "searchPrompt": "Type a surname or member number",
+    "publicOnly": "Only members with a public profile are shown.",
+    "noMember": "No member found",
+    "unavailable": "This member does not have a public profile.",
+    "needLink": "To compare, first link your profile to your member number.",
+    "goToProfile": "My profile",
+    "score": "Score",
+    "tie": "Tie!",
+    "winner": "Winner!",
+    "showAll": "Show all rounds",
+    "replay": "Replay",
+    "pickAnother": "Another member",
+    "viewProfile": "Member profile",
+    "ranksUnavailable": "Ranking positions are not available right now.",
+    "round_totalKm": "Total km",
+    "round_ascent": "Ascent",
+    "round_longest": "Longest ride",
+    "round_firstBrevet": "First brevet",
+    "round_latestBrevet": "Most recent brevet",
+    "round_rank_km": "km rank",
+    "round_rank_ascent": "Ascent rank",
+    "round_rank_brevets": "Brevets rank",
+    "round_rank_fdc": "Fond de Culotte rank"
   }
 }

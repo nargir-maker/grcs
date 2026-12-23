@@ -562,7 +562,8 @@
     "tierNicknameHardcoreF": "Η Αλύγιστη",
     "tierNicknameHardcoreM": "Ο Αλύγιστος",
     "tierNicknameLegendaryF": "Η Μυθική",
-    "tierNicknameLegendaryM": "Ο Μυθικός"
+    "tierNicknameLegendaryM": "Ο Μυθικός",
+    "compareButton": "Σύγκριση"
   },
   "profileDashboard": {
     "filterHint": "👆 Πάτα στο λογότυπο για εμφάνιση στοιχείων ανά φορέα",
@@ -1257,5 +1258,40 @@
     "nextTitle": "Το επόμενο brevet της χρονιάς",
     "moreSameDay": "+{n} ακόμη την ίδια μέρα",
     "inDays": "{days, plural, =0 {σήμερα} =1 {αύριο} other {σε # μέρες}}"
+  },
+  "memberProfile": {
+    "back": "Μέλη",
+    "notFound": "Δεν βρέθηκε μέλος",
+    "lockedTitle": "Το προφίλ είναι ιδιωτικό",
+    "lockedBody": "Το μέλος έχει επιλέξει να μη φαίνεται δημόσια το ιστορικό του.",
+    "compareButton": "Σύγκριση"
+  },
+  "compare": {
+    "title": "Σύγκριση",
+    "pickTitle": "Σύγκριση με...",
+    "searchHint": "Επώνυμο ή αριθμός ΛΕ.ΠΟ.Τ.Ε. / HAR...",
+    "searchPrompt": "Γράψε επώνυμο ή αριθμό μέλους",
+    "publicOnly": "Εμφανίζονται μόνο μέλη με δημόσιο προφίλ.",
+    "noMember": "Δεν βρέθηκε μέλος",
+    "unavailable": "Το μέλος αυτό δεν έχει δημόσιο προφίλ.",
+    "needLink": "Για να συγκρίνεις, σύνδεσε πρώτα το προφίλ σου με τον αριθμό μέλους σου.",
+    "goToProfile": "Στο προφίλ μου",
+    "score": "Σκορ",
+    "tie": "Ισοπαλία!",
+    "winner": "Νικητής!",
+    "showAll": "Δείξε όλους τους γύρους",
+    "replay": "Ξανά",
+    "pickAnother": "Άλλο μέλος",
+    "viewProfile": "Προφίλ μέλους",
+    "ranksUnavailable": "Οι θέσεις κατάταξης δεν είναι διαθέσιμες αυτή τη στιγμή.",
+    "round_totalKm": "Σύνολο km",
+    "round_ascent": "Ανάβαση",
+    "round_longest": "Μεγαλύτερη διαδρομή",
+    "round_firstBrevet": "Πρώτο Brevet",
+    "round_latestBrevet": "Πιο πρόσφατο Brevet",
+    "round_rank_km": "Θέση km",
+    "round_rank_ascent": "Θέση Ανάβασης",
+    "round_rank_brevets": "Θέση Brevets",
+    "round_rank_fdc": "Θέση Fond de Culotte"
   }
 }

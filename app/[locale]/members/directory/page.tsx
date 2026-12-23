@@ -9,7 +9,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSession } from 'next-auth/react';
-import { useRouter } from '@/i18n/navigation';
+import { useRouter, Link } from '@/i18n/navigation';
 import { usePageEnabled, ComingSoon } from '@/app/lib/usePageEnabled';
 import { useTranslations } from 'next-intl';
 import type { DirectoryMember } from '@/app/api/member/directory/route';
@@ -105,7 +105,9 @@ function MemberRow({ m, club, greek }: { m: DirectoryMember; club: Club; greek: 
   const harChip = hasH && <IdChip key="h" label={`H.A.R. ${m.harNo || m.har}`} color={HAR_COLOR} primary={club === 'har'} />;
 
   return (
-    <div className="flex items-center gap-2.5 bg-white/[0.06] rounded-[14px] pl-3 pr-2 py-2">
+    <Link href={`/members/${encodeURIComponent(m.id)}`}
+      className="flex items-center gap-2.5 bg-white/[0.06] hover:bg-white/[0.11] rounded-[14px] pl-3 pr-2 py-2
+        transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400">
       <div className="w-[34px] shrink-0 flex flex-col items-center gap-[3px]">
         {hasL && <img src={LEPOTE_LOGO} alt="ΛΕ.ΠΟ.Τ.Ε." width={logo} height={logo} className="object-contain" />}
         {hasH && <img src={HAR_LOGO} alt="H.A.R." width={logo} height={logo} className="object-contain" />}
@@ -129,7 +131,7 @@ function MemberRow({ m, club, greek }: { m: DirectoryMember; club: Club; greek: 
           {m.ins ? t('insuredShort') : t('notInsuredShort')}
         </span>
       </div>
-    </div>
+    </Link>
   );
 }
 

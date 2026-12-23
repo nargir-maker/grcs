@@ -352,8 +352,8 @@ export function OrosimaDiadomon({ member }: { member: MemberProfile }) {
 // ══════════════════════════════════════════════════════════════════════════════
 // ΕΠΌΜΕΝΟΣ ΣΤΌΧΟΣ — this year's SR progress (per active club), next brevet-count
 // medal, and "this year vs. best prior year" comparison. Mirrors Flutter's
-// _buildNextGoalCard; the website only ever shows a rider's own profile, so no
-// own-profile gating is needed here (the caller's page already guarantees it).
+// _buildNextGoalCard. Shown only on the rider's own profile: FilteredProfile
+// leaves it out on another member's page (ownProfile=false), as the app does.
 // ══════════════════════════════════════════════════════════════════════════════
 const MEDAL_STEPS: [number, string][] = [
   [100, '100_brm2.png'],
