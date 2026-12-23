@@ -18,6 +18,7 @@
 
 import { useRef, useState, useEffect } from 'react';
 import { useTranslations, useLocale } from 'next-intl';
+import { isrCertLine, type IsrCert } from '@/app/lib/isr';
 
 // ── Types (mirror what parseMember already produces) ──────────────────────────
 interface BrevetEvent {
@@ -30,6 +31,8 @@ interface MemberProfile {
   totalKm: number; totalBrevets: number; pbpCount: number;
   lrmCount: number; flcCount: number; maxDist: number;
   sreCount?: number;  // super randonnée étoile count
+  isrCount?: number;  // stats.isr, entered from LRM's records (never derived)
+  isrList?: IsrCert[];
   history: Record<string, YearData>;
 }
 
@@ -657,7 +660,7 @@ export function Epiteugmata({ member }: { member: MemberProfile }) {
     { src: img('fleche_medal.png'),  label: 'Flèche',     value: String(member.flcCount),                unit: '×',   color: '#fb923c' },
     { src: img('sr_medal.png'),      label: 'SR',         value: String(sr),                             unit: '×',   color: '#f87171' },
     { src: img('sre_medal2.png'),    label: 'SRe',        value: String(member.sreCount ?? 0),           unit: '×',   color: '#e879f9' },
-    { src: img('isr.png'),           label: 'ISR',        value: '1',                                    unit: '',    color: '#f87901' },
+    { src: img('isr.png'),           label: 'ISR',        value: String(member.isrCount ?? 0),           unit: '×',   color: '#f87901', lines: (member.isrList ?? []).map(isrCertLine) },
     { src: img('lepertel.png'),      label: 'Lepertel',   value: '1',                                    unit: '',    color: '#94a3b8' },
   ];
 
@@ -671,7 +674,7 @@ export function Epiteugmata({ member }: { member: MemberProfile }) {
     if (i === 3) return member.flcCount > 0;
     if (i === 4) return sr > 0;
     if (i === 5) return (member.sreCount ?? 0) > 0;
-    if (i === 6) return member.pbpCount > 0; // ISR — only if they've done PBP
+    if (i === 6) return (member.isrCount ?? 0) > 0; // ISR — only from stats.isr (LRM-awarded)
     if (i === 7) return member.pbpCount > 0; // Lepertel — same
     return false;
   });
@@ -704,6 +707,11 @@ export function Epiteugmata({ member }: { member: MemberProfile }) {
                   </span>
                 )}
               </div>
+              {'lines' in b && b.lines?.map(line => (
+                <div key={line} style={{ fontSize: 11, color: 'rgba(255,255,255,0.55)', marginTop: 2, whiteSpace: 'nowrap' }}>
+                  {line}
+                </div>
+              ))}
             </div>
           </div>
         ))}

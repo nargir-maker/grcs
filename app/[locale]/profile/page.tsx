@@ -18,6 +18,7 @@ import { YearCard, ClubsProvider } from '@/app/components/BrevetCards';
 import { auth } from '@/app/lib/firebase';
 import { OrosimaDiadomon, TaksidiXrono, Epiteugmata } from '@/app/components/ProfileSections';
 import { FilteredProfile } from '@/app/components/ProfileDashboard';
+import { parseIsr, type IsrCert } from '@/app/lib/isr';
 
 
 
@@ -63,6 +64,8 @@ interface MemberProfile {
   lrmCount: number;
   flcCount: number;
   sreCount: number;
+  isrCount: number;
+  isrList: IsrCert[];
   maxDist: number;
   history: Record<string, YearData>;
 }
@@ -150,6 +153,7 @@ history[year] = {
     lrmCount:       parseInt(stats.lrm         ?? '0') || 0,
     flcCount:       parseInt(stats.flc         ?? '0') || 0,
     sreCount:       parseInt(stats.sre ?? '0') || 0,
+    ...parseIsr(stats),
     maxDist:        parseInt(stats.max_dist    ?? '0') || 0,
     history,
   };

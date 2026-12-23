@@ -32,6 +32,7 @@ import { useTranslations, useLocale } from 'next-intl';
 import { YearCard, ClubsProvider } from './BrevetCards';
 import BrevetInventory from './BrevetInventory';
 import { OrosimaDiadomon, TaksidiXrono, Epiteugmata, FondDeCulotteCard, NextGoalCard } from './ProfileSections';
+import type { IsrCert } from '@/app/lib/isr';
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 interface BrevetEvent {
@@ -50,6 +51,7 @@ interface MemberProfile {
   totalKm: number; totalBrevets: number;
   pbpCount: number; lrmCount: number; flcCount: number;
   maxDist: number; sreCount?: number;
+  isrCount?: number; isrList?: IsrCert[];
   history: Record<string, YearData>;
 }
 
