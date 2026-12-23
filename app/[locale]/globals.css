@@ -24,3 +24,14 @@ body {
   color: var(--foreground);
   font-family: Arial, Helvetica, sans-serif;
 }
+
+/* Supporter / tester / admin avatar ring on profiles (app: _supporterPulseCtrl,
+   1.6 s each way). --grc-ring is set inline by MemberHero. */
+@keyframes grc-role-pulse {
+  0%, 100% { box-shadow: 0 0 8px 1px var(--grc-ring); }
+  50%      { box-shadow: 0 0 20px 5px var(--grc-ring); }
+}
+.grc-role-ring { animation: grc-role-pulse 3.2s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .grc-role-ring { animation: none; box-shadow: 0 0 14px 3px var(--grc-ring); }
+}

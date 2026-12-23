@@ -1265,6 +1265,20 @@
     "moreSameDay": "+{n} more the same day",
     "inDays": "{days, plural, =0 {today} =1 {tomorrow} other {in # days}}"
   },
+  "memberRoles": {
+    "supporterBadge": "Passionate supporter!",
+    "testerBadge": "Testing phase member",
+    "admin": "Administrator",
+    "supporterThanksTitle": "Thank you from the bottom of our hearts!",
+    "supporterThanksBody": "Your financial support keeps this app alive and helps it keep growing, brevet by brevet. You are a big part of this community — thank you for believing in what we are building.",
+    "testerThanksTitle": "Thank you for your help!",
+    "testerThanksBody": "You tested the app in its first, shakiest steps, found problems and gave us valuable feedback. Without people like you we would never have reached an app ready for the whole community — thank you for your time and patience.",
+    "close": "Close",
+    "supporterHint": "Supporter — tap for a message",
+    "testerHint": "Beta tester — tap for a message",
+    "supporterShort": "Supporter",
+    "testerShort": "Beta tester"
+  },
   "memberProfile": {
     "back": "Members",
     "notFound": "Member not found",

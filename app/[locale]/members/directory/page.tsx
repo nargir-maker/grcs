@@ -13,6 +13,7 @@ import { useRouter, Link } from '@/i18n/navigation';
 import { usePageEnabled, ComingSoon } from '@/app/lib/usePageEnabled';
 import { useTranslations } from 'next-intl';
 import type { DirectoryMember } from '@/app/api/member/directory/route';
+import { RoleIcon } from '@/app/components/MemberRoleBadges';
 
 type Club = 'lepote' | 'har';
 type SortMode = 'name' | 'idAsc' | 'idDesc';
@@ -97,6 +98,7 @@ function IdChip({ label, color, primary }: { label: string; color: string; prima
 // ── Member row ───────────────────────────────────────────────────────
 function MemberRow({ m, club, greek }: { m: DirectoryMember; club: Club; greek: boolean }) {
   const t = useTranslations('memberDirectory');
+  const tr = useTranslations('memberRoles');
   const hasL = m.lep !== '';
   const hasH = m.har !== '';
   const logo = hasL && hasH ? 22 : 30;
@@ -114,7 +116,12 @@ function MemberRow({ m, club, greek }: { m: DirectoryMember; club: Club; greek: 
       </div>
 
       <div className="min-w-0 flex-1">
-        <p className="text-white text-sm font-bold truncate">{name}</p>
+        <p className="flex items-center gap-1 min-w-0">
+          <span className="text-white text-sm font-bold truncate">{name}</span>
+          {/* App: heart for a supporter, else the bug for a tester. */}
+          {m.sup ? <RoleIcon kind="supporter" label={tr('supporterShort')} className="shrink-0" />
+            : m.tst ? <RoleIcon kind="tester" label={tr('testerShort')} className="shrink-0" /> : null}
+        </p>
         {m.father && (
           <p className="text-white/50 text-[11px] truncate">{t('fatherName', { name: m.father })}</p>
         )}

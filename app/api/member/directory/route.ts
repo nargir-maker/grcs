@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
 import { adminDb } from '@/app/lib/firebaseAdmin';
+import { isSupporter, isTester } from '@/app/lib/memberRole';
 
 // Full member registry for /members/directory: every non-deleted member,
 // regardless of profile_type, for any signed-in user. Mirrors the mobile
@@ -21,6 +22,8 @@ export interface DirectoryMember {
   lepNo: string; // info.reg_lepote_id (display)
   harNo: string; // info.reg_har_id (display)
   ins: boolean; // reg_lepote.insurance non-empty
+  sup?: true;   // account_type contains 'supporter' (app: isSupporter)
+  tst?: true;   // account_type contains 'tester' (app: isTester)
 }
 
 // Per server instance; a few hundred reads at most every TTL.
@@ -36,7 +39,7 @@ async function loadMembers(): Promise<DirectoryMember[]> {
     .select(
       'name_el', 'surname_el', 'name_en', 'surname_en', 'father_name_el', 'gender',
       'reg_lepote.id', 'reg_lepote.insurance', 'reg_har.id',
-      'info.reg_lepote_id', 'info.reg_har_id', 'deleted',
+      'info.reg_lepote_id', 'info.reg_har_id', 'deleted', 'account_type',
     )
     .get();
   const out: DirectoryMember[] = [];
@@ -59,6 +62,8 @@ async function loadMembers(): Promise<DirectoryMember[]> {
       lepNo: str(r.info?.reg_lepote_id),
       harNo: str(r.info?.reg_har_id),
       ins: str(r.reg_lepote?.insurance) !== '',
+      ...(isSupporter(str(r.account_type)) ? { sup: true as const } : {}),
+      ...(isTester(str(r.account_type)) ? { tst: true as const } : {}),
     });
   }
   return out;
