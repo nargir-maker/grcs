@@ -33,6 +33,7 @@ interface MemberProfile {
   sreCount?: number;  // super randonnée étoile count
   isrCount?: number;  // stats.isr, entered from LRM's records (never derived)
   isrList?: IsrCert[];
+  lepertelCount?: number;  // stats.lepertel, entered from LRM's Honour Roll (never derived)
   history: Record<string, YearData>;
 }
 
@@ -661,12 +662,12 @@ export function Epiteugmata({ member }: { member: MemberProfile }) {
     { src: img('sr_medal.png'),      label: 'SR',         value: String(sr),                             unit: '×',   color: '#f87171' },
     { src: img('sre_medal2.png'),    label: 'SRe',        value: String(member.sreCount ?? 0),           unit: '×',   color: '#e879f9' },
     { src: img('isr.png'),           label: 'ISR',        value: String(member.isrCount ?? 0),           unit: '×',   color: '#f87901', lines: (member.isrList ?? []).map(isrCertLine) },
-    { src: img('lepertel.png'),      label: 'Lepertel',   value: '1',                                    unit: '',    color: '#94a3b8' },
+    { src: img('lepertel.png'),      label: 'Lepertel',   value: String(member.lepertelCount ?? 0),      unit: '×',   color: '#94a3b8' },
   ];
 
-  // Only show badges where the count is > 0 (isr/lepertel are existence-based,
-  // hide if member has 0 pbp etc — keep consistent with Flutter which always
-  // shows them but we can filter for cleanliness on the web)
+  // Only show badges where the count is > 0 (the app shows them all, greyed
+  // at 0; the web filters for cleanliness). ISR and Lepertel are LRM awards
+  // stored on the member (stats.isr / stats.lepertel), never derived.
   const visible = badges.filter((b, i) => {
     if (i === 0) return member.maxDist > 0;
     if (i === 1) return member.pbpCount > 0;
@@ -675,7 +676,7 @@ export function Epiteugmata({ member }: { member: MemberProfile }) {
     if (i === 4) return sr > 0;
     if (i === 5) return (member.sreCount ?? 0) > 0;
     if (i === 6) return (member.isrCount ?? 0) > 0; // ISR — only from stats.isr (LRM-awarded)
-    if (i === 7) return member.pbpCount > 0; // Lepertel — same
+    if (i === 7) return (member.lepertelCount ?? 0) > 0; // Lepertel — only from stats.lepertel
     return false;
   });
 

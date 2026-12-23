@@ -66,6 +66,7 @@ interface MemberProfile {
   sreCount: number;
   isrCount: number;
   isrList: IsrCert[];
+  lepertelCount: number;
   maxDist: number;
   history: Record<string, YearData>;
 }
@@ -154,6 +155,7 @@ history[year] = {
     flcCount:       parseInt(stats.flc         ?? '0') || 0,
     sreCount:       parseInt(stats.sre ?? '0') || 0,
     ...parseIsr(stats),
+    lepertelCount:  parseInt(stats.lepertel ?? '0') || 0,
     maxDist:        parseInt(stats.max_dist    ?? '0') || 0,
     history,
   };

@@ -51,7 +51,7 @@ interface MemberProfile {
   totalKm: number; totalBrevets: number;
   pbpCount: number; lrmCount: number; flcCount: number;
   maxDist: number; sreCount?: number;
-  isrCount?: number; isrList?: IsrCert[];
+  isrCount?: number; isrList?: IsrCert[]; lepertelCount?: number;
   history: Record<string, YearData>;
 }
 
