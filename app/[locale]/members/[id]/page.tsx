@@ -3,7 +3,7 @@
 // app/members/[id]/page.tsx
 // Another member's profile, as in the app: logged-in users only; public
 // profiles show stats, medals and years, private ones a "locked" note.
-// Surname is shown as an initial (GDPR). Read-only.
+// Full name: the page is for signed-in users only. Read-only.
 
 import { useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
@@ -91,7 +91,7 @@ export default function MemberProfilePage() {
         <div className="text-center py-20 bg-white/5 border border-white/10 rounded-2xl px-6">
           <div className="text-5xl mb-4">🔒</div>
           <h1 className="text-white font-bold text-xl mb-2">
-            {member.firstName} {member.lastName ? `${member.lastName[0]}.` : ''}
+            {member.firstName} {member.lastName}
           </h1>
           <p className="text-white/60 text-sm">{t('lockedTitle')}</p>
           <p className="text-white/40 text-xs mt-2">{t('lockedBody')}</p>
@@ -104,7 +104,7 @@ export default function MemberProfilePage() {
     <div className="min-h-screen bg-[#0A1628] px-6 py-12">
       <div className="max-w-3xl mx-auto">
         {back}
-        <MemberHero member={member} surnameInitial>
+        <MemberHero member={member}>
           <Link href={`/compare?with=${encodeURIComponent(member.id)}`}
             className="relative z-10 text-xs font-bold px-3 py-1.5 rounded-full border
               bg-cyan-500/10 border-cyan-500/40 text-cyan-300 hover:bg-cyan-500/20 transition-all">

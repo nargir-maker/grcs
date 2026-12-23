@@ -8,11 +8,9 @@ import type { ReactNode } from 'react';
 import { useTranslations } from 'next-intl';
 import type { MemberProfile } from '@/app/lib/memberProfile';
 
-export default function MemberHero({ member, avatarUrl, surnameInitial = false, showPatronymic = false, children }: {
+export default function MemberHero({ member, avatarUrl, showPatronymic = false, children }: {
   member: MemberProfile;
   avatarUrl?: string | null;
-  /** Public view of another member: surname as an initial (GDPR). */
-  surnameInitial?: boolean;
   showPatronymic?: boolean;
   /** Extra badges / actions, rendered in the badges row after the club ids. */
   children?: ReactNode;
@@ -55,7 +53,6 @@ export default function MemberHero({ member, avatarUrl, surnameInitial = false, 
     : fdcHours < 1000 ? tfdc('fdcSfyrilato')
     : tfdc('fdcAdiaperato');
 
-  const lastName = surnameInitial && member.lastName ? `${member.lastName[0]}.` : member.lastName;
   const hasLepote = !!member.lepoteId && member.lepoteId !== '0';
   const hasHar = !!member.harId && member.harId !== '0';
 
@@ -105,7 +102,7 @@ export default function MemberHero({ member, avatarUrl, surnameInitial = false, 
         borderBottom: '1px solid rgba(255,255,255,0.1)',
       }}>
         <h1 className="text-white font-bold text-2xl tracking-wide">
-          {member.firstName} {lastName}
+          {member.firstName} {member.lastName}
         </h1>
         {showPatronymic && member.fatherNameEl && (
           <p className="text-white/40 text-sm mt-1">{t('patronymicPrefix', { name: member.fatherNameEl })}</p>

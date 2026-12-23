@@ -128,7 +128,7 @@ function MemberCard({ m }: { m: PublicMember }) {
       <div className="pt-10 pb-5 px-4 flex flex-col items-center gap-3 flex-1">
         <div className="text-center">
           <div className="text-white font-bold text-base">
-            {m.firstName} {m.lastName[0]}.
+            {m.firstName} {m.lastName}
           </div>
           {m.firstYear > 0 && (
             <div className="text-white/40 text-xs mt-0.5">

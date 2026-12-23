@@ -23,8 +23,8 @@ import { buildRounds, monthLabel, winnerOf, type CompareRound, type PantheonRank
 const RANGE_END = '';
 const PICK_LIMIT = 12;
 
-const shortName = (m: MemberProfile) =>
-  `${m.firstName} ${m.lastName ? `${m.lastName[0]}.` : ''}`.trim();
+// Full name: the page is for signed-in users only.
+const shortName = (m: MemberProfile) => `${m.firstName} ${m.lastName}`.trim();
 
 // ── Data loading ─────────────────────────────────────────────────────────────
 async function loadMyMember(email: string): Promise<MemberProfile | null> {
