@@ -3,6 +3,7 @@
 // member comparison. Read-only — nothing here writes to Firestore.
 
 import { parseIsr, type IsrCert } from '@/app/lib/isr';
+import { parseSrChallenge, type SrChallengeEntry } from '@/app/lib/srChallenge';
 
 export interface BrevetEvent {
   n: string;   // name
@@ -50,6 +51,8 @@ export interface MemberProfile {
   isrCount: number;
   isrList: IsrCert[];
   lepertelCount: number;
+  srChallenge: number;
+  srChallengeList: SrChallengeEntry[];
   maxDist: number;
   history: Record<string, YearData>;
 }
@@ -115,6 +118,7 @@ export function parseMember(id: string, data: any): MemberProfile {
     sreCount:       parseInt(stats.sre ?? '0') || 0,
     ...parseIsr(stats),
     lepertelCount:  parseInt(stats.lepertel ?? '0') || 0,
+    ...parseSrChallenge(stats),
     maxDist:        parseInt(stats.max_dist    ?? '0') || 0,
     history,
   };

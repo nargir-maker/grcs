@@ -33,6 +33,7 @@ import { YearCard, ClubsProvider } from './BrevetCards';
 import BrevetInventory from './BrevetInventory';
 import { OrosimaDiadomon, TaksidiXrono, Epiteugmata, FondDeCulotteCard, NextGoalCard } from './ProfileSections';
 import type { IsrCert } from '@/app/lib/isr';
+import type { SrChallengeEntry } from '@/app/lib/srChallenge';
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 interface BrevetEvent {
@@ -52,6 +53,7 @@ interface MemberProfile {
   pbpCount: number; lrmCount: number; flcCount: number;
   maxDist: number; sreCount?: number;
   isrCount?: number; isrList?: IsrCert[]; lepertelCount?: number;
+  srChallenge?: number; srChallengeList?: SrChallengeEntry[];
   history: Record<string, YearData>;
 }
 

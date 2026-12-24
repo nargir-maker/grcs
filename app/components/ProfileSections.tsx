@@ -19,6 +19,7 @@
 import { useRef, useState, useEffect } from 'react';
 import { useTranslations, useLocale } from 'next-intl';
 import { isrCertLine, type IsrCert } from '@/app/lib/isr';
+import { srChallengeLine, type SrChallengeEntry } from '@/app/lib/srChallenge';
 
 // ── Types (mirror what parseMember already produces) ──────────────────────────
 interface BrevetEvent {
@@ -34,6 +35,8 @@ interface MemberProfile {
   isrCount?: number;  // stats.isr, entered from LRM's records (never derived)
   isrList?: IsrCert[];
   lepertelCount?: number;  // stats.lepertel, entered from LRM's Honour Roll (never derived)
+  srChallenge?: number;    // stats.sr_challenge, highest 10/20/30/40 SR level (never derived)
+  srChallengeList?: SrChallengeEntry[];
   history: Record<string, YearData>;
 }
 
@@ -663,6 +666,7 @@ export function Epiteugmata({ member }: { member: MemberProfile }) {
     { src: img('sre_medal2.png'),    label: 'SRe',        value: String(member.sreCount ?? 0),           unit: '×',   color: '#e879f9' },
     { src: img('isr.png'),           label: 'ISR',        value: String(member.isrCount ?? 0),           unit: '×',   color: '#f87901', lines: (member.isrList ?? []).map(isrCertLine) },
     { src: img('lepertel.png'),      label: 'Lepertel',   value: String(member.lepertelCount ?? 0),      unit: '×',   color: '#94a3b8' },
+    { src: img('sre_medal.png'),     label: 'SR Challenge', value: String(member.srChallenge ?? 0),      unit: '×',   color: '#C9A227', lines: (member.srChallengeList ?? []).map(srChallengeLine) },
   ];
 
   // Only show badges where the count is > 0 (the app shows them all, greyed
@@ -677,6 +681,7 @@ export function Epiteugmata({ member }: { member: MemberProfile }) {
     if (i === 5) return (member.sreCount ?? 0) > 0;
     if (i === 6) return (member.isrCount ?? 0) > 0; // ISR — only from stats.isr (LRM-awarded)
     if (i === 7) return (member.lepertelCount ?? 0) > 0; // Lepertel — only from stats.lepertel
+    if (i === 8) return (member.srChallenge ?? 0) > 0;   // SR Challenge — only from stats.sr_challenge
     return false;
   });
 
