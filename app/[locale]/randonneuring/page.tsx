@@ -327,6 +327,12 @@ export default async function RandonneuringPage({ params }: { params: Promise<{ 
                     {t.rich('orgProvenceDesc', richTags)}
                   </p>
                   <ExternalLink href="https://www.superrandonnees.org/welcome">superrandonnees.org</ExternalLink>
+                  <p className="text-white/60 text-sm leading-relaxed mt-3 mb-2">
+                    {t.rich('orgProvenceChallenges', richTags)}
+                  </p>
+                  <ExternalLink href="https://www.superrandonnees.org/10x-20x-30x-40x-sr-challenges">
+                    superrandonnees.org — SR challenges
+                  </ExternalLink>
                 </div>
               </div>
             </Card>
