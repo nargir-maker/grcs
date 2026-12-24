@@ -153,9 +153,12 @@ export default async function RandonneuringPage({ params }: { params: Promise<{ 
         <>
           {t.rich('timeline8P1', richTags)}
           <br /><br />
+          {t.rich('timeline8P3', richTags)}
+          <br /><br />
           {t('timeline8P2')}
         </>
       ),
+      link: { href: 'https://www.superrandonnees.org/history-of-sr', label: 'superrandonnees.org — History of SR' },
     },
   ];
 
