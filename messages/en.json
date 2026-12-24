@@ -539,6 +539,7 @@
     "linkErrorNotFound": "No member found with these details.",
     "linkErrorAlreadyClaimed": "This membership number is already linked to another account.\nContact us: gbt.app.support@gmail.com",
     "linkErrorGeneric": "Linking error. Please try again.",
+    "linkErrorOffline": "Could not reach the database. Check your connection, turn off any ad-blocker, or try another network/browser.",
     "notLoggedInTitle": "My Profile",
     "notLoggedInSubtitle": "Sign in with Google to see your profile",
     "signInWithGoogle": "Sign in with Google",

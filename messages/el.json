@@ -539,6 +539,7 @@
     "linkErrorNotFound": "Δεν βρέθηκε μέλος με αυτά τα στοιχεία.",
     "linkErrorAlreadyClaimed": "Αυτό το μητρώο έχει ήδη συνδεθεί με άλλο λογαριασμό.\nΕπικοινώνησε μαζί μας: gbt.app.support@gmail.com",
     "linkErrorGeneric": "Σφάλμα σύνδεσης. Δοκίμασε ξανά.",
+    "linkErrorOffline": "Δεν ήταν δυνατή η σύνδεση με τη βάση δεδομένων. Έλεγξε τη σύνδεσή σου, απενεργοποίησε τυχόν ad-blocker ή δοκίμασε άλλο δίκτυο/browser.",
     "notLoggedInTitle": "Το Προφίλ μου",
     "notLoggedInSubtitle": "Συνδέσου με Google για να δεις το προφίλ σου",
     "signInWithGoogle": "Σύνδεση με Google",

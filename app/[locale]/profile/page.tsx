@@ -13,7 +13,7 @@ import { useEffect, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { useSession, signIn } from 'next-auth/react';
 import { useRouter, Link } from '@/i18n/navigation';
-import { collection, query, where, getDocs, doc, getDoc, setDoc, updateDoc, increment } from 'firebase/firestore';
+import { collection, query, where, getDocsFromServer, doc, getDoc, setDoc, updateDoc, increment } from 'firebase/firestore';
 import { db } from '@/app/lib/firebase';
 import { auth } from '@/app/lib/firebase';
 import { FilteredProfile } from '@/app/components/ProfileDashboard';
@@ -43,6 +43,12 @@ export default function ProfilePage() {
 
 
 
+  // getDocsFromServer throws 'unavailable' when the browser can't reach Firestore
+  // (blocked network / extension). Plain getDocs would quietly return an empty
+  // cached result, which looked like "no member found".
+  const isFirestoreUnreachable = (e: unknown) =>
+    (e as { code?: string } | null)?.code === 'unavailable';
+
   // ── Fetch profile ────────────────────────────────────────────────────────────
   useEffect(() => {
     if (status === 'loading') return;
@@ -57,7 +63,7 @@ export default function ProfilePage() {
     setLoading(true);
     try {
       // 1. Find users doc by email
-      const usersSnap = await getDocs(
+      const usersSnap = await getDocsFromServer(
         query(collection(db, 'users'), where('email', '==', email))
       );
 
@@ -89,6 +95,7 @@ export default function ProfilePage() {
       setNeedsLink(true);
     } catch (e) {
       console.error('Profile fetch error:', e);
+      if (isFirestoreUnreachable(e)) setLinkError(t('linkErrorOffline'));
       setNeedsLink(true);
     } finally {
       setLoading(false);
@@ -111,7 +118,7 @@ export default function ProfilePage() {
 
       // Search by lepoteId first
       if (lepoteInput.trim()) {
-        const q = await getDocs(
+        const q = await getDocsFromServer(
           query(collection(db, 'members'),
             where('reg_lepote.id', '==', lepoteInput.trim()))
         );
@@ -120,7 +127,7 @@ export default function ProfilePage() {
 
       // Then by harId
       if (!memberSnap && harInput.trim()) {
-        const q = await getDocs(
+        const q = await getDocsFromServer(
           query(collection(db, 'members'),
             where('reg_har.id', '==', harInput.trim()))
         );
@@ -163,7 +170,7 @@ export default function ProfilePage() {
       }
 
       // Upsert users doc
-      const usersSnap = await getDocs(
+      const usersSnap = await getDocsFromServer(
         query(collection(db, 'users'), where('email', '==', email))
       );
 
@@ -191,7 +198,7 @@ export default function ProfilePage() {
       setNeedsLink(false);
     } catch (e) {
       console.error('Link error:', e);
-      setLinkError(t('linkErrorGeneric'));
+      setLinkError(t(isFirestoreUnreachable(e) ? 'linkErrorOffline' : 'linkErrorGeneric'));
     } finally {
       setLinking(false);
     }
